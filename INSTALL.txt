@@ -1,0 +1,7 @@
+Liquid Taskbar preview for Windows 11 x64
+
+Exit any other taskbar styling apps before starting Liquid Taskbar. For the three floating groups, use a centered taskbar and turn on Widgets.
+
+Liquid Taskbar uses Windows XAML Diagnostics to load its background styling extension into Explorer. It does not replace system files. To restore the Windows appearance, quit Liquid Taskbar from the blue bubble in the notification area. The extension can remain loaded until sign-out. Sign out before updating or removing it if Windows reports a locked file.
+
+This preview targets the primary taskbar. Windows updates may affect compatibility.

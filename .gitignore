@@ -1,0 +1,17 @@
+node_modules/
+.taste-skill/
+out/
+*.exe
+*.dll
+*.pdb
+*.obj
+*.lib
+*.exp
+*.log
+*.tmp
+*.bak
+*.user
+.vs/
+profiles.json
+/old/
+/*.png

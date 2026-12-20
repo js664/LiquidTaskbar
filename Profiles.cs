@@ -1,0 +1,175 @@
+using System;
+using System.IO;
+using System.Text;
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using System.Linq;
+using System.Collections.Generic;
+using System.Windows.Forms;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Web.Script.Serialization;
+using H = System.IntPtr;
+
+public enum Finish
+{
+    Normal,
+    Clear,
+    Opaque,
+    Acrylic,
+    Blur,
+    LiquidGlass
+}
+public class Style
+{
+    public bool Enabled = true;
+    public string Mode = "LiquidGlass";
+    public bool Border = false;
+    public int Accent = unchecked((int)0x00304C68);
+    public Finish Material()
+    {
+        Finish result;
+        return Enum.TryParse(Mode, true, out result) && Enum.IsDefined(typeof(Finish), result) ? result : Finish.Normal;
+    }
+}
+public class Rule
+{
+    public string Process = "", Title = "", ClassName = "";
+    public Style Active = new Style(), Inactive = null;
+    public bool Ignore;
+    public bool Matches(string app, string caption, string cls)
+    {
+        return (!string.IsNullOrEmpty(Process) || !string.IsNullOrEmpty(Title) || !string.IsNullOrEmpty(ClassName)) &&
+               (string.IsNullOrEmpty(Process) ||
+                String.Equals(Path.GetFileNameWithoutExtension(Process), app, StringComparison.OrdinalIgnoreCase)) &&
+               (string.IsNullOrEmpty(Title) || caption.IndexOf(Title, StringComparison.OrdinalIgnoreCase) >= 0) &&
+               (string.IsNullOrEmpty(ClassName) || ClassName.Equals(cls, StringComparison.OrdinalIgnoreCase));
+    }
+}
+public class Preferences
+{
+    public Style Desktop = new Style(), Visible = Optional("Clear"), Maximized = Optional("Acrylic"),
+                 Start = Optional("Normal"), Search = Optional("Normal"), Overview = Optional("Normal"),
+                 Battery = Optional("Opaque");
+    public bool Hover = true;
+    public List<Rule> Rules = new List<Rule>();
+    public static Style Optional(string name)
+    {
+        return new Style { Mode = name, Enabled = false, Accent = unchecked((int)0x80202A34) };
+    }
+    public Style[] All()
+    {
+        return new[] { Desktop, Visible, Maximized, Start, Search, Overview, Battery };
+    }
+    public void Validate()
+    {
+        if (All().Any(x => x == null) || Rules == null || Rules.Any(r => r == null || r.Active == null))
+            throw new FormatException("Incomplete profile");
+        Desktop.Enabled = true;
+    }
+}
+static class States
+{
+    [DllImport("user32.dll")]
+    static extern bool IsIconic(H h);
+    [DllImport("user32.dll")]
+    static extern bool IsZoomed(H h);
+    [DllImport("user32.dll")]
+    static extern bool IsWindowVisible(H h);
+    [DllImport("user32.dll")]
+    static extern int GetWindowThreadProcessId(H h, out int pid);
+    [DllImport("user32.dll")]
+    static extern int GetWindowLong(H h, int index);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetClassName(H h, StringBuilder name, int n);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    static extern int GetWindowText(H h, StringBuilder name, int n);
+    [DllImport("dwmapi.dll")]
+    static extern int DwmGetWindowAttribute(H h, int id, out int flag, int size);
+    [DllImport("user32.dll")]
+    static extern bool EnumWindows(Visitor visitor, H data);
+    delegate bool Visitor(H h, H data);
+    [DllImport("kernel32.dll")]
+    static extern bool GetSystemPowerStatus(out Power info);
+    [StructLayout(LayoutKind.Sequential)]
+    struct Power
+    {
+        public byte plugged, battery, percent, saver;
+        public uint remaining, total;
+    }
+    static string ClassOf(H h)
+    {
+        var s = new StringBuilder(256);
+        GetClassName(h, s, 256);
+        return s.ToString();
+    }
+    static string NameOf(H h)
+    {
+        int pid;
+        GetWindowThreadProcessId(h, out pid);
+        try
+        {
+            using (var p = Process.GetProcessById(pid)) return p.ProcessName;
+        }
+        catch
+        {
+            return "";
+        }
+    }
+    public static Style Resolve(Preferences p, H fg)
+    {
+        Power info;
+        if (p.Battery.Enabled && GetSystemPowerStatus(out info) && info.saver == 1)
+            return p.Battery;
+        if (p.Start.Enabled || p.Search.Enabled || p.Overview.Enabled)
+        {
+            string app = NameOf(fg), cls = ClassOf(fg);
+            if (p.Start.Enabled && app == "StartMenuExperienceHost")
+                return p.Start;
+            if (p.Search.Enabled && (app == "SearchHost" || app == "SearchApp" || app == "SearchUI"))
+                return p.Search;
+            if (p.Overview.Enabled && (cls == "MultitaskingViewFrame" || cls == "TaskSwitcherWnd" ||
+                                       cls == "XamlExplorerHostIslandWindow" && app == "explorer"))
+                return p.Overview;
+        }
+        if (!p.Visible.Enabled && !p.Maximized.Enabled && p.Rules.Count == 0)
+            return p.Desktop;
+        bool seen = false, max = false;
+        Style rule = null;
+        EnumWindows(
+            (h, _) =>
+            {
+                if (!IsWindowVisible(h) || IsIconic(h) || (GetWindowLong(h, -20) & 0x8000080) != 0)
+                    return true;
+                int cloaked;
+                if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0)
+                    return true;
+                var cls = ClassOf(h);
+                if (cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd" || cls == "WorkerW" || cls == "Progman" ||
+                    cls == "Windows.UI.Core.CoreWindow" || cls == "MultitaskingViewFrame")
+                    return true;
+                var title = new StringBuilder(1024);
+                if (GetWindowText(h, title, title.Capacity) == 0)
+                    return true;
+                if (p.Rules.Count > 0)
+                {
+                    string app = NameOf(h);
+                    var r = p.Rules.FirstOrDefault(x => x.Matches(app, title.ToString(), cls));
+                    if (r != null)
+                    {
+                        if (r.Ignore)
+                            return true;
+                        rule = h == fg ? r.Active : r.Inactive;
+                        if (rule != null && rule.Enabled)
+                            return false;
+                        rule = null;
+                    }
+                }
+                seen = true;
+                max |= IsZoomed(h);
+                return p.Rules.Count > 0 || (!max && p.Maximized.Enabled);
+            },
+            H.Zero);
+        return rule ?? (max && p.Maximized.Enabled ? p.Maximized : seen && p.Visible.Enabled ? p.Visible : p.Desktop);
+    }
+}

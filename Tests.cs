@@ -1,0 +1,61 @@
+using System;
+using System.Drawing;
+class Tests
+{
+    static void Check(bool valid)
+    {
+        if (!valid)
+            throw new Exception("Test failed");
+    }
+    static void Main()
+    {
+        var prefs = new Preferences();
+        prefs.Validate();
+        Check(prefs.Desktop.Material() == Finish.LiquidGlass && !prefs.Maximized.Enabled);
+        var rule = new Rule { Process = "Example.exe", Title = "untitled", ClassName = "Test" };
+        Check(rule.Matches("example", "UNTITLED - Editor", "Test"));
+        Check(!rule.Matches("other", "Untitled", "Test"));
+        Check(!new Rule().Matches("s", "", ""));
+        foreach (Finish mode in Enum.GetValues(typeof(Finish)))
+            Check(new Style { Mode = mode.ToString() }.Material() == mode);
+        var size = new Size(1920, 48);
+        var boxes = Glass.Groups(size, 298, 1623, 158, 1694);
+        Check(boxes.Count == 3 && boxes[1].Contains(320, 24) && boxes[2].Contains(1880, 24));
+        Check(Glass.Groups(size, 280, 1300, 0, 1650).Count == 2);
+        Check(Glass.Groups(size, 0, 1300, 0, 1660).Count == 2);
+        Check(Glass.Groups(size, int.MaxValue, 0, 0, 1920).Count == 0);
+        using (var image = Optics.Make(size, boxes))
+        {
+            foreach (var b in boxes)
+            {
+                Check(image.GetPixel(b.X, b.Y).A == 0);
+                Check(image.GetPixel(b.X + b.Width / 2, 24).A > 0);
+            }
+        }
+        foreach (int dpi in new[] { 1, 2, 3 })
+        {
+            for (int i = 1; i <= 200; i++)
+            {
+                var list =
+                    Glass.Groups(new Size(1920 * dpi, 48 * dpi), i * dpi, (1800 - i) * dpi, 120 * dpi, 1780 * dpi);
+                int last = 0;
+                foreach (var b in list)
+                {
+                    Check(b.Width >= b.Height && b.X > last && b.Right <= 1920 * dpi);
+                    last = b.Right;
+                }
+            }
+        }
+        double x = 0, v = 0;
+        foreach (double target in new[] { 1.0, 0.0 })
+        {
+            for (int i = 0; i < 80; i++)
+            {
+                Optics.Step(ref x, ref v, target, .016);
+                Check(x >= 0 && x <= 1);
+            }
+            Check(x == target && v == 0);
+        }
+        Console.WriteLine("Passed geometry, DPI, mask and spring tests.");
+    }
+}
