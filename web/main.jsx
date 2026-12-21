@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Glass } from "glisse";
+import { Glass, Slider } from "glisse";
 import "glisse/styles.css";
 import {
   Download,
@@ -29,6 +29,10 @@ import {
 import "./style.css";
 import Lens from "./Lens.jsx";
 import "./motion.css";
+import "./display.css";
+import "./flow.css";
+import Current from "./Current.jsx";
+import Tide from "./Tide.jsx";
 
 const repo = "https://github.com/js664/LiquidTaskbar";
 const exe = repo + "/releases/latest/download/LiquidTaskbar-Setup-x64.exe";
@@ -110,16 +114,19 @@ function System() {
     </Pill>
   );
 }
-function Bar({ mode = 5 }) {
+function Bar({ mode = 5, single = false }) {
   return (
     <div
       className={"bar m" + mode}
       data-glisse-refraction={mode === 5 ? undefined : "off"}
       role="img"
       aria-label={
-        modes[mode] + " preview with weather, Start, Search, apps and the clock"
+        modes[mode] +
+        (single ? " in one rounded bar" : "") +
+        " preview with weather, Start, Search, apps and the clock"
       }
     >
+      <div className="joined" aria-hidden="true" />
       <Pill type="weather">
         <span className="sun">
           <CloudSun strokeWidth={2.2} />
@@ -189,43 +196,72 @@ function Choice({ scene, setScene }) {
     </div>
   );
 }
-function Hero({ scene, setScene }) {
+function Hero() {
   return (
-    <header className="hero" id="home">
-      <Scene scene={scene} />
-      <nav>
-        <Logo />
-        <div>
-          <a href="#preview">Try it</a>
-          <a href="#install">Install</a>
-          <a href="#faq">FAQ</a>
-          <a href={repo} aria-label="GitHub repository">
-            <Brand icon={faGithub} size={23} />
-            <span>GitHub</span>
+    <div className="journey" id="home">
+      <header className="hero">
+        <nav>
+          <Logo />
+          <div>
+            <a href="#preview">Try it</a>
+            <a href="#install">Install</a>
+            <a href="#faq">FAQ</a>
+            <a href={repo} aria-label="GitHub repository">
+              <Brand icon={faGithub} size={23} />
+              <span>GitHub</span>
+            </a>
+          </div>
+        </nav>
+        <div className="fluid">
+          <Current />
+          <div className="story-words" aria-hidden="true">
+            <span>One bar.</span>
+            <span>Three groups.</span>
+          </div>
+          <a className="dive" href="#preview">
+            Try the finishes
           </a>
         </div>
-      </nav>
-      <div className="subject">
-        <Bar />
-      </div>
-      <div className="headline">
-        <h1 className="ts-title">Liquid Taskbar</h1>
-        <div className="lead">
-          <p>Choose floating glass groups or one rounded bar for Windows 11.</p>
-          <Get light />
+        <div className="subject">
+          <Bar />
         </div>
-      </div>
-      <div className="scenes">
-        <Choice scene={scene} setScene={setScene} />
-        <span aria-live="polite">{scenes[scene][0]}</span>
-      </div>
-    </header>
+        <div className="headline">
+          <h1 className="ts-title" aria-label="Liquid Taskbar">
+            {[..."Liquid Taskbar"].map((char, i) => (
+              <span key={i} style={{ "--i": i }} aria-hidden="true">
+                {char === " " ? "\u00a0" : char}
+              </span>
+            ))}
+          </h1>
+          <div className="lead">
+            <p>Give your Windows 11 taskbar a liquid glass finish.</p>
+            <Get light />
+          </div>
+        </div>
+      </header>
+    </div>
   );
 }
 function Demo({ scene, setScene }) {
   const [mode, setMode] = useState(5);
+  const [peek, setPeek] = useState(null);
+  const [single, setSingle] = useState(false);
+  const [tint, setTint] = useState(12);
+  const finish = peek ?? mode;
   const option = (i) => (
-    <button key={i} aria-pressed={mode === i} onClick={() => setMode(i)}>
+    <button
+      key={i}
+      aria-pressed={mode === i}
+      onClick={() => {
+        setMode(i);
+        setPeek(null);
+      }}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse") setPeek(i);
+      }}
+      onPointerLeave={() => setPeek(null)}
+      onBlur={() => setPeek(null)}
+    >
       <span
         aria-hidden="true"
         className={"sample sample" + i}
@@ -246,13 +282,43 @@ function Demo({ scene, setScene }) {
   return (
     <section id="preview" className="wrap demo">
       <div className="pair">
-        <h2>Try Liquid Glass.</h2>
-        <p aria-live="polite">{descriptions[mode]}</p>
+        <h2>Make it yours.</h2>
+        <p aria-live="polite">
+          {finish === 5 && single
+            ? "Keep every icon on one continuous piece of glass."
+            : descriptions[finish]}
+        </p>
       </div>
-      <div className="stage">
-        <Scene scene={scene} refract={mode === 5} />
+      <div
+        className="stage"
+        data-joined={finish === 5 && single}
+        style={{ "--tint": tint / 100 }}
+      >
+        <Scene scene={scene} refract={finish === 5} />
         <Choice scene={scene} setScene={setScene} />
-        <Bar mode={mode} />
+        <Bar mode={finish} single={finish === 5 && single} />
+      </div>
+      <div className="tuning" hidden={mode !== 5}>
+        <button
+          className="switch"
+          role="switch"
+          aria-checked={single}
+          onClick={() => setSingle(!single)}
+        >
+          <i />
+          One rounded bar
+        </button>
+        <div className="tint-control">
+          <span>Tint {tint}%</span>
+          <Slider
+            min={0}
+            max={100}
+            value={tint}
+            onValueChange={setTint}
+            aria-label="Glass tint percent"
+          />
+          <button onClick={() => setTint(12)}>Reset</button>
+        </div>
       </div>
       <div className="modes primary" role="group" aria-label="Taskbar preview">
         {option(0)}
@@ -261,7 +327,10 @@ function Demo({ scene, setScene }) {
       <details
         className="legacy"
         onToggle={(e) => {
-          if (!e.currentTarget.open && mode !== 0 && mode !== 5) setMode(5);
+          if (!e.currentTarget.open) {
+            setPeek(null);
+            if (mode !== 0 && mode !== 5) setMode(5);
+          }
         }}
       >
         <summary>
@@ -419,6 +488,36 @@ const faq = [
 ];
 function App() {
   const [scene, setScene] = useState(0);
+  const [effects, showEffects] = useState(false);
+  useEffect(() => {
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    const btns = [
+      ...document.querySelectorAll(".ts-button, .dive, .modes button"),
+    ];
+    function follow(e) {
+      if (reduce.matches || e.pointerType !== "mouse") return;
+      const b = this.getBoundingClientRect();
+      this.style.translate =
+        (e.clientX - b.x - b.width / 2) * 0.1 +
+        "px " +
+        (e.clientY - b.y - b.height / 2) * 0.22 +
+        "px";
+    }
+    function reset() {
+      this.style.translate = "";
+    }
+    btns.forEach((b) => {
+      b.addEventListener("pointermove", follow);
+      b.addEventListener("pointerleave", reset);
+    });
+
+    return () => {
+      btns.forEach((b) => {
+        b.removeEventListener("pointermove", follow);
+        b.removeEventListener("pointerleave", reset);
+      });
+    };
+  }, []);
   useEffect(() => {
     const observer = new IntersectionObserver(
       (entries) =>
@@ -434,18 +533,21 @@ function App() {
       .querySelectorAll("section")
       .forEach((node) => observer.observe(node));
     const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
-    const panels = [
-      ...document.querySelectorAll(".hero,.demo,.band,.details,.end"),
-    ];
+    const panels = [...document.querySelectorAll("main > section")];
     let frame = 0;
     const paint = () => {
       frame = 0;
+      document.documentElement.style.setProperty(
+        "--read",
+        scrollY /
+          Math.max(1, document.documentElement.scrollHeight - innerHeight),
+      );
       for (const node of panels) {
         const r = node.getBoundingClientRect();
         if (r.bottom < 0 || r.top > innerHeight) continue;
         const t = (innerHeight - r.top) / (innerHeight + r.height);
         node.style.setProperty(
-          "--drift",
+          "--pass",
           motion.matches ? 0 : (t - 0.5).toFixed(4),
         );
         node.style.setProperty(
@@ -471,7 +573,7 @@ function App() {
   }, []);
   return (
     <>
-      <Hero {...{ scene, setScene }} />
+      <Hero />
       <main>
         <Demo {...{ scene, setScene }} />
         <Lens />
@@ -492,11 +594,37 @@ function App() {
               See a rule example <ArrowUpRight size={16} />
             </a>
           </div>
-          <img
-            loading="lazy"
-            src="./menu.png"
-            alt="Liquid Taskbar desktop menu showing Windows Default, Liquid Glass and Legacy options"
-          />
+          <div className="panel-view">
+            <div className="screens">
+              <img
+                loading="lazy"
+                src="./menu.png"
+                aria-hidden={effects}
+                alt="Quick Options showing Windows Default, Liquid Glass and Legacy options"
+              />
+              <img
+                loading="lazy"
+                src="./appearance.png"
+                aria-hidden={!effects}
+                alt="Glass tint, one rounded bar and the Widgets visibility control"
+              />
+            </div>
+            <div
+              className="tabs"
+              role="group"
+              aria-label="View a settings panel"
+            >
+              <button
+                onClick={() => showEffects(false)}
+                aria-pressed={!effects}
+              >
+                Quick Options
+              </button>
+              <button onClick={() => showEffects(true)} aria-pressed={effects}>
+                Appearance
+              </button>
+            </div>
+          </div>
         </section>
         <Install />
         <section className="wrap split faq" id="faq">
@@ -514,7 +642,7 @@ function App() {
           </div>
         </section>
         <section className="end">
-          <Scene scene={scene} />
+          <Tide />
           <h2>Ready for Windows 11?</h2>
           <Get light />
           <p>Free for noncommercial use · Windows 11 x64</p>

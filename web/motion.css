@@ -30,10 +30,10 @@ main p,
   );
 }
 .hero .land img {
-  transform: translateY(calc((var(--drift, 0)) * 11%));
+  transform: translateY(calc((var(--pass, 0)) * 11%));
 }
 .hero .subject {
-  translate: 0 calc(var(--drift, 0) * 5vh);
+  translate: 0 calc(var(--pass, 0) * 5vh);
 }
 .m5 .pill.lg-glass,
 .closeup .pill.lg-glass {
@@ -76,7 +76,7 @@ main p,
   box-shadow: 0 28px 80px #020d1e50;
 }
 .stage .land img {
-  transform: scale(1.13) translateY(calc(var(--drift, 0) * 10%));
+  transform: scale(1.13) translateY(calc(var(--pass, 0) * 10%));
 }
 .stage .bar {
   animation: none;
@@ -265,11 +265,11 @@ main p,
 }
 .closeup {
   border-radius: calc(27px + 17% * (1 - var(--open, 1)));
-  background-position: 50% calc(50% + 50% * var(--drift, 0));
+  background-position: 50% calc(50% + 50% * var(--pass, 0));
   box-shadow: 0 18px 62px #120f235c;
 }
 .closeup .system {
-  translate: calc(var(--drift, 0) * 17%) 0;
+  translate: calc(var(--pass, 0) * 17%) 0;
 }
 .details {
   position: relative;
@@ -278,10 +278,10 @@ main p,
 .details:before {
   background:
     linear-gradient(95deg, #071123fb 9%, #141930c2 51%, #060d1b56),
-    url("/4.webp") center calc(45% + 28% * var(--drift, 0)) / cover;
+    url("/4.webp") center calc(45% + 28% * var(--pass, 0)) / cover;
 }
 .details img {
-  translate: 0 calc(var(--drift, 0) * 60px);
+  translate: 0 calc(var(--pass, 0) * 60px);
   filter: drop-shadow(0 20px 25px #0006);
 }
 .install li::marker,
@@ -306,7 +306,7 @@ main p,
   );
 }
 .end .land img {
-  transform: scale(1.13) translateY(calc(var(--drift, 0) * 16%));
+  transform: scale(1.13) translateY(calc(var(--pass, 0) * 16%));
 }
 .end .land:after {
   background: linear-gradient(#061628, transparent 24%, #021323a6 45%, #071522);
