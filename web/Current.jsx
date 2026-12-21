@@ -2,12 +2,28 @@ import React, { useEffect, useRef, useState } from "react";
 
 import { Pause, Play, ArrowDown } from "lucide-react";
 
-// A continuous reflection field. The pointer bends the local surface normal,
-// while scrolling changes the scale of the folds and the light source.
+// Bend the reflection field under each Glisse surface in the same GPU pass.
+// This also gives browsers without SVG backdrop filters a curved lens.
 const fragment = `
 precision highp float;
 uniform vec2 size, cursor;
-uniform float time, travel, pulse;
+uniform float time, pulse;
+uniform vec4 lenses[3];
+vec2 throughGlass(vec2 pixel) {
+  if(abs(pixel.y-lenses[0].y)>lenses[0].w) return pixel;
+  for(int i=0;i<3;i++) {
+    vec4 box=lenses[i];
+    vec2 local=pixel-box.xy;
+    float halfLine=box.z-box.w;
+    vec2 normal=local-vec2(clamp(local.x,-halfLine,halfLine),0.);
+    float radius=length(normal)/max(1.,box.w);
+    if(radius<1.) {
+      float bevel=smoothstep(.52,1.,radius);
+      return pixel-normal*(.13+.56*bevel)-vec2(.036*local.x,0.);
+    }
+  }
+  return pixel;
+}
 vec3 metal(float v) {
   vec3 c = mix(vec3(.006,.021,.095),vec3(.012,.14,.95),smoothstep(.0,.32,v));
   c=mix(c,vec3(.065,.42,1.),smoothstep(.28,.62,v));
@@ -17,16 +33,16 @@ vec3 metal(float v) {
   return c;
 }
 void main() {
-  vec2 uv=gl_FragCoord.xy/size;
+  vec2 uv=throughGlass(gl_FragCoord.xy)/size;
   vec2 ratio=vec2(size.x/size.y,1.);
   vec2 d=(uv-cursor)*ratio;
   float r=length(d);
-  float t=time*.24+travel*2.35;
+  float t=time*.24;
   vec2 p=(uv-.5)*ratio;
   p+=.045*(cursor-.5);
   p+=d*exp(-r*r*7.)*(.46+.33*sin(24.*r-time*3.));
   p+=.043*sin(44.*r-pulse*16.)*exp(-abs(r-pulse*.52)*12.)*(1.-pulse)*d/max(.01,r);
-  p*=1.24-travel*.22;
+  p*=1.24;
   float u=p.x*.91-p.y*.36;
   float v=p.y+.33*sin(2.6*u+t)+.19*cos(u*4.3+p.y*2.-t*.7);
   float f=2.2*v+.53*sin(3.*u+v*3.-t)+.38*cos(3.2*v+t+u);
@@ -49,8 +65,8 @@ export default function Current() {
   const [still, setStill] = useState(false);
   useEffect(() => {
     const canvas = ref.current,
-      hero = canvas.closest("header"),
-      track = hero.parentElement;
+      hero = canvas.closest("header");
+    const touch = matchMedia("(pointer:coarse)").matches;
     const reduce = matchMedia(
       "(prefers-reduced-motion: reduce), (max-height:590px)",
     );
@@ -59,7 +75,7 @@ export default function Current() {
       antialias: false,
       powerPreference: "low-power",
     });
-    let draw;
+    let draw, updateLenses;
     if (gl) {
       const program = gl.createProgram();
       for (const [type, src] of [
@@ -87,18 +103,33 @@ export default function Current() {
         const p = gl.getAttribLocation(program, "p");
         gl.enableVertexAttribArray(p);
         gl.vertexAttribPointer(p, 2, gl.FLOAT, false, 0, 0);
-        const [size, cursor, time, travel, pulse] = [
+        const [size, cursor, time, pulse] = [
           "size",
           "cursor",
           "time",
-          "travel",
           "pulse",
         ].map((k) => gl.getUniformLocation(program, k));
-        draw = (x, y, t, progress, wave) => {
+        const lenses = gl.getUniformLocation(program, "lenses[0]");
+        updateLenses = () => {
+          const bounds = canvas.getBoundingClientRect();
+          const scale = canvas.height / bounds.height;
+          const boxes = Array.from(hero.querySelectorAll(".surface"), (el) => {
+            const b = el.getBoundingClientRect();
+            return [
+              ((b.left - bounds.left + b.width / 2) * canvas.width) /
+                bounds.width,
+              (bounds.bottom - b.bottom + b.height / 2) * scale,
+              (b.width * scale) / 2,
+              (b.height * scale) / 2,
+            ];
+          });
+          gl.uniform4fv(lenses, boxes.flat());
+        };
+        draw = (x, y, t, wave) => {
           gl.uniform2f(size, canvas.width, canvas.height);
           gl.uniform2f(cursor, x, y);
           gl.uniform1f(time, t);
-          gl.uniform1f(travel, progress);
+
           gl.uniform1f(pulse, wave);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
         };
@@ -112,7 +143,6 @@ export default function Current() {
       y = 0.56,
       tx = x,
       ty = y,
-      progress = 0,
       pressed = -2000,
       visible = true;
     const clamp = (v) => Math.min(1, Math.max(0, v));
@@ -121,14 +151,14 @@ export default function Current() {
       if (!visible || document.hidden || !draw) return;
       const dt = now - prev;
       if (
-        dt >= (Math.abs(tx - x) + Math.abs(ty - y) > 0.01 ? 14 : 31) ||
+        dt >= (touch || Math.abs(tx - x) + Math.abs(ty - y) > 0.01 ? 14 : 31) ||
         reduce.matches
       ) {
         prev = now;
         if (!reduce.matches && !paused.current) t += Math.min(dt, 60) * 0.001;
         x += (tx - x) * 0.14;
         y += (ty - y) * 0.14;
-        draw(x, y, t, progress, clamp((now - pressed) / 1100));
+        draw(x, y, t, clamp((now - pressed) / 1100));
       }
       if (!reduce.matches && !paused.current) wake();
     }
@@ -136,41 +166,31 @@ export default function Current() {
     function wake() {
       if (!frame) frame = requestAnimationFrame(paint);
     }
-    const nav = hero.querySelector("nav"),
-      headline = hero.querySelector(".headline"),
-      dive = hero.querySelector(".dive");
-    const onScroll = () => {
-      const b = track.getBoundingClientRect();
-      progress = reduce.matches
-        ? 0
-        : clamp(-b.top / Math.max(1, b.height - hero.offsetHeight));
-      nav.inert = headline.inert = progress > 0.17;
-      dive.inert = progress < 0.75;
-      const expand = clamp(progress * 3.6),
-        merge =
-          clamp((progress - 0.2) * 4.3) * (1 - clamp((progress - 0.62) * 4.5));
-      const values = {
-        expand,
-        merge,
-        leave: clamp(progress * 5),
-        first:
-          clamp((progress - 0.21) * 6) * (1 - clamp((progress - 0.53) * 8)),
-        second: clamp((progress - 0.65) * 6),
-      };
-      for (const [key, val] of Object.entries(values))
-        hero.style.setProperty("--" + key, val.toFixed(4));
-    };
     const resize = () => {
-      const dpr = Math.min(devicePixelRatio, 1.45, 1600 / hero.clientWidth);
+      const dpr = Math.min(
+        devicePixelRatio,
+        touch ? 1 : 1.35,
+        1550 / hero.clientWidth,
+        Math.sqrt(
+          (touch ? 440000 : 1500000) / (hero.clientWidth * hero.clientHeight),
+        ),
+      );
       prev = -100;
       canvas.width = Math.round(hero.clientWidth * dpr);
       canvas.height = Math.round(hero.clientHeight * dpr);
       gl?.viewport(0, 0, canvas.width, canvas.height);
-      onScroll();
+      updateLenses?.();
+
       wake();
     };
     function move(e) {
-      if (reduce.matches || paused.current) return;
+      if (
+        reduce.matches ||
+        paused.current ||
+        (touch && e.type === "pointermove") ||
+        e.target.closest("button,.bar")
+      )
+        return;
       const box = hero.getBoundingClientRect();
       tx = clamp((e.clientX - box.x) / box.width);
       ty = 1 - clamp((e.clientY - box.y) / box.height);
@@ -183,8 +203,18 @@ export default function Current() {
     io.observe(hero);
     const ro = new ResizeObserver(resize);
     ro.observe(hero);
+    hero.querySelectorAll(".surface").forEach((el) => ro.observe(el));
+    // Yield to inertial scrolling on phones. Resume only once scrolling settles.
+    let scrollTimer;
+    function scroll() {
+      if (!visible || paused.current || reduce.matches) return;
+      cancelAnimationFrame(frame);
+      frame = 0;
+      clearTimeout(scrollTimer);
+      scrollTimer = setTimeout(wake, 110);
+    }
     const events = [
-      [window, "scroll", onScroll],
+      ...(touch ? [[window, "scroll", scroll]] : []),
       [document, "visibilitychange", wake],
       [reduce, "change", resize],
       [hero, "pointermove", move],
@@ -196,6 +226,7 @@ export default function Current() {
     if (!draw) hero.classList.add("fallback");
     resize();
     return () => {
+      clearTimeout(scrollTimer);
       io.disconnect();
       ro.disconnect();
       cancelAnimationFrame(frame);
@@ -205,10 +236,10 @@ export default function Current() {
   return (
     <>
       <canvas className="current-art" ref={ref} aria-hidden="true" />
-      <span className="scroll-cue" aria-hidden="true">
+      <a className="scroll-cue" href="#preview">
         <ArrowDown size={17} />
-        Scroll to explore
-      </span>
+        Scroll to test
+      </a>
       <button
         className="pause-art"
         aria-label={still ? "Play background" : "Pause background"}
