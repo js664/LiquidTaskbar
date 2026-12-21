@@ -284,7 +284,6 @@ const states = [
   ["Start opened", Layers, 0],
   ["Search opened", Search, 5],
   ["Task View opened", Layers, 0],
-  ["Battery saver", BatteryFull, 0],
 ];
 function Profiles() {
   const [selected, set] = useState(0);
@@ -353,7 +352,7 @@ function Install() {
     <section className="wrap split install" id="install">
       <div>
         <h2>Get it running.</h2>
-        <p>Windows 11 x64 · Preview 0.2.0</p>
+        <p>Windows 11 x64 · Preview 0.2.1</p>
         <Get light />
         <a className="textlink" href={repo + "/releases/latest"}>
           Release notes and checksums <ArrowUpRight size={16} />
@@ -387,7 +386,7 @@ function Install() {
 const faq = [
   [
     "What bends behind the glass?",
-    "When a window extends under the taskbar, the app uses Windows Magnification to bend a narrow strip of its live content. The buttons stay sharp. The web lens exaggerates the effect so you can see it. Turn off refraction under Advanced for lower memory use.",
+    "When a window extends under the taskbar, the app uses Windows Magnification to bend a narrow strip of its live content. The buttons stay sharp. The web lens exaggerates the effect so you can see it. Turn off refraction under Effects and appearance for lower memory use.",
   ],
   [
     "Where are Clear, Blur and Acrylic?",
@@ -482,7 +481,7 @@ function App() {
               glass sits behind the taskbar buttons.
             </p>
             <p>
-              Choose Windows Default or Liquid Glass. Open Advanced to control
+              Choose Windows Default or Liquid Glass. Open Effects and appearance to control
               glow, hover highlights and live refraction.
             </p>
             <a className="textlink" href={repo + "#window-rules"}>

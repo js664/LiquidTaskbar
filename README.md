@@ -11,21 +11,21 @@ Liquid Taskbar gives Widgets, pinned apps and the system tray separate glass bac
 1. Use Windows 11 x64 with the standard primary taskbar. Close any other taskbar styling apps and turn off their automatic startup. For all three groups, center the taskbar and enable Widgets.
 2. Download the installer or extract the entire portable ZIP. This preview is unsigned. Review the [source](Glass.cs) and compare the output of `Get-FileHash .\LiquidTaskbar-Setup-x64.exe` with the SHA256SUMS.txt file on the same release. A checksum confirms the downloaded bytes match the release.
 3. Run the installer for your account or start LiquidTaskbar.exe from the extracted folder. Keep both DLLs next to the executable. The installer offers optional startup at sign-in.
-4. Right-click the blue bubble in the notification area. Check the hidden icons menu if needed. Choose **Desktop → Liquid Glass** or pick a different finish.
+4. Click the blue bubble in the notification area. Check the hidden icons menu if needed. Choose **Liquid Glass** or pick a different finish.
 
 ## What you can change
 
-![Desktop controls rendered by the Windows menu](web/public/menu.png)
+![Native Windows Quick Options panel](web/public/menu.png)
 
 - Choose **Windows Default** or **Liquid Glass** for each state. Windows Default restores the system background and border. **Legacy options** holds Opaque, Clear, Blur and Acrylic. Opaque always uses a solid color. Acrylic can use a fallback color when Windows disables the effect.
 - Choose **Accent color** to preview red, green, blue and opacity. Change the taskbar border independently.
-- Enable profiles for visible or maximized windows, Start, Search, Task View and battery saver. Selecting a finish also enables that profile.
-- Under **Advanced**, toggle hover highlights, prismatic glow or live refraction independently. Refresh the layout there after a display change.
-- Use **Pause effects** or quit to return to the Windows appearance. High contrast pauses effects automatically.
+- Under **Automatic changes**, choose overrides for visible or maximized apps, Start, Search and Task View. Select **Keep current** to disable an override.
+- Under **Effects and appearance**, toggle hover highlights, prismatic glow or live refraction independently. Use **Settings → Refresh taskbar layout** after a display change.
+- Use **Pause** or quit to return to the Windows appearance. High contrast pauses effects automatically.
 
 ## Window rules
 
-Choose **Advanced → Edit profiles and rules**. In `%LOCALAPPDATA%\LiquidTaskbar\profiles.json`, replace the empty `Rules` array with a list like this and choose **Advanced → Reload settings** after saving.
+Choose **Settings → Edit profiles and rules**. In `%LOCALAPPDATA%\LiquidTaskbar\profiles.json`, replace the empty `Rules` array with a list like this and choose **Settings → Reload settings** after saving.
 
 ```json
 [
@@ -40,15 +40,15 @@ Choose **Advanced → Edit profiles and rules**. In `%LOCALAPPDATA%\LiquidTaskba
 
 Fields are optional. Match a process name with or without .exe, a case-insensitive title substring or an exact window class in `ClassName`. Multiple fields must all match. Use `LiquidGlass` without spaces for Liquid Glass and `Normal` for Windows Default in JSON. Accent values are signed 32-bit ARGB integers. The tray picker writes them for you.
 
-Battery saver takes priority over Start, Search and Task View. Window rules come next, then maximized, visible and desktop. The app checks visible windows in stacking order and uses the first matching rule for each. Ignore skips that window. Configuration edits stay on this PC. The last saved file is backed up as profiles.json.bak.
+**Settings → Reduce effects on battery saver** pauses highlights, glow and refraction without changing styles. The old Battery style is ignored. Start, Search and Task View keep the previous style unless you choose an override. Window rules take priority over maximized, visible and desktop styles. The app checks visible windows in stacking order and uses the first matching rule for each. Ignore skips that window. Configuration edits stay on this PC. The last saved file is backed up as profiles.json.bak.
 
 ## How it works
 
 - **Backdrop.cpp** implements a Windows XAML Diagnostics extension. Windows loads Backdrop.dll in Explorer to change the taskbar background and stroke. It restores the original brush and opacity when the app disconnects. The extension may stay loaded until sign-out.
 - **Glass.cs** reads the positions of taskbar controls through UI Automation. It caches the rim and redraws highlights in response to pointer movement and spring motion. It checks layout and foreground state periodically.
 - **Frost.cpp** uses Windows Composition host backdrop brushes clipped to rounded rectangles. When Search temporarily hides the button list, the app keeps the previous layout for the same taskbar bounds.
-- **Refraction.cs** uses windowed Windows Magnification controls when an eligible window extends beneath the bar. Five vertical scaling bands approximate a curved lens. The app does not save images or send them anywhere. Turn off **Advanced → Refract windows behind glass** to use the lighter frosted treatment. This optical effect can use additional memory and differs from the stronger, circular web demonstration.
-- **Menu.cs** and **Profiles.cs** provide the Windows Forms tray interface and local profile selection. No telemetry or account is required.
+- **Refraction.cs** uses windowed Windows Magnification controls when an eligible window extends beneath the bar. Five vertical scaling bands approximate a curved lens. The app does not save images or send them anywhere. Turn off **Effects and appearance → Refract windows behind glass** to use the lighter frosted treatment. This optical effect can use additional memory and differs from the stronger, circular web demonstration.
+- **Quick.cs** hosts native Windows XAML controls in a desktop flyout. **Menu.cs** and **Profiles.cs** handle local profile selection. No telemetry or account is required.
 
 ## Preview limits and removal
 

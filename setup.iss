@@ -1,7 +1,8 @@
 [Setup]
 AppId=js664.LiquidTaskbar
 AppName=Liquid Taskbar
-AppVersion=0.2.0
+AppVersion=0.2.1
+VersionInfoVersion=0.2.1.0
 AppPublisher=js664
 AppPublisherURL=https://github.com/js664/LiquidTaskbar
 AppSupportURL=https://github.com/js664/LiquidTaskbar/issues

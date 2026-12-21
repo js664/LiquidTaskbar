@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Imaging;
@@ -11,7 +11,7 @@ using System.IO;
 using System.Linq;
 using H = System.IntPtr;
 
-[assembly:System.Reflection.AssemblyVersion("0.2.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.2.1.0")]
 [assembly:System.Reflection.AssemblyTitle("Liquid Taskbar")]
 [assembly:System.Reflection.AssemblyProduct("Liquid Taskbar")]
 class Pane : NativeWindow, IDisposable
@@ -201,7 +201,7 @@ partial class Glass : ApplicationContext
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LiquidTaskbar") +
         Path.DirectorySeparatorChar;
     bool insideTick;
-    int nextLayout;
+    int nextLayout, shellPlacementDue;
     H lastForeground, lastPlaced;
     [DllImport("user32.dll")]
     static extern bool DestroyIcon(H h);
@@ -234,8 +234,13 @@ partial class Glass : ApplicationContext
         icon.Icon = TrayIcon();
         icon.Text = "Liquid Taskbar";
         icon.Visible = true;
-        BuildMenu();
-        icon.DoubleClick += (s, e) => menu.Show(Cursor.Position);
+        icon.MouseClick += (s, e) =>
+        {
+            if (e.Button == MouseButtons.Left || e.Button == MouseButtons.Right)
+                ShowQuick();
+        };
+        StartConflictCheck();
+
         timer.Tick += (s, e) => Tick();
         if (!File.Exists(config))
             Save();
@@ -326,6 +331,9 @@ partial class Glass : ApplicationContext
     }
     List<Rectangle> StableLayout()
     {
+        // The Search flyout may expose an incomplete UIA tree with the same taskbar handle.
+        if (shellFlyout && cachedGroups != null && bar == cachedBar)
+            return cachedGroups;
         var list = new List<Rectangle>();
         try
         {
@@ -358,7 +366,7 @@ partial class Glass : ApplicationContext
         try
         {
             optics.Trim();
-            if (paused || SystemInformation.HighContrast)
+            if (paused || blockedBy.Length != 0 || SystemInformation.HighContrast)
             {
                 Detach();
                 dirty = true;
@@ -380,8 +388,10 @@ partial class Glass : ApplicationContext
             // A Search-specific glass profile can then start without a UIA tree.
             if (task != tray || bounds != bar)
             {
-                cachedGroups = null;
-                cachedBar = Rectangle.Empty;
+                if (bounds.Size != cachedBar.Size)
+                    cachedGroups = null;
+                else
+                    cachedBar = bounds;
                 tray = task;
                 bar = bounds;
                 dirty = true;
@@ -396,7 +406,7 @@ partial class Glass : ApplicationContext
             }
             if (!screen.Contains(new Point(bounds.Left + 10, bounds.Top + bounds.Height / 2)) ||
                 (fg != task && fg != FindWindow("Progman", null) && fg != FindWindow("WorkerW", null) &&
-                 Rect(fg).Contains(screen)))
+                 Rect(fg).Contains(screen) && !shellFlyout))
             {
                 Hide();
                 return;
@@ -412,7 +422,8 @@ partial class Glass : ApplicationContext
             if (changed || dirty || lastForeground != fg || unchecked(now - inspectDue) >= 0)
             {
                 inspectDue = unchecked(now + 350);
-                bool want = !flat && prefs.Refraction && !optics.Failed && States.ContentBelow(bar, task);
+                bool want = !flat && prefs.Refraction && !savingPower && !shellFlyout && !optics.Failed &&
+                            States.ContentBelow(bar, task);
                 if (want != refracting)
                 {
                     refracting = want;
@@ -444,7 +455,7 @@ partial class Glass : ApplicationContext
                 {
                     boxes = list;
                     var next = flat ? new Bitmap(bar.Width, bar.Height, PixelFormat.Format32bppPArgb)
-                                    : Optics.Make(bar.Size, boxes, prefs.Glow);
+                                    : Optics.Make(bar.Size, boxes, (prefs.Glow && !savingPower));
                     if (refracting)
                     {
                         using (var g = Graphics.FromImage(next)) using (
@@ -501,7 +512,12 @@ partial class Glass : ApplicationContext
                     previous = -1;
                 }
             }
-            bool place = !visible || lastPlaced != fg ||
+            // Explorer may reorder the tray again at the end of the Search animation.
+            bool shellMoved = shellFlyout && (shellPlacementDue == 0 || unchecked(now - shellPlacementDue) >= 0) &&
+                              GetWindow(tray, 2) != lens.Handle;
+            if (shellMoved)
+                shellPlacementDue = unchecked(now + 350);
+            bool place = !visible || lastPlaced != fg || shellMoved ||
                          (active.Material() != Finish.Clear &&
                           GetWindow(lens.Handle, 2) != (refracting ? optics.Handle : frost[0].Handle));
             if (place)
@@ -589,7 +605,7 @@ partial class Glass : ApplicationContext
                         using (var pen = new Pen(Color.FromArgb((int)(86 * power[i]), Color.White), 1.3f)) using (
                             var tint = new SolidBrush(Color.FromArgb((int)(16 * power[i]), Color.White)))
                         {
-                            if (prefs.Glow)
+                            if ((prefs.Glow && !savingPower))
                             {
                                 using (var glow = new Pen(Color.FromArgb((int)(49 * power[i]), 120, 206, 255), 4f))
                                     g.DrawPath(glow, shape);
@@ -608,7 +624,7 @@ partial class Glass : ApplicationContext
                                 g.FillPath(light, path);
                             }
                         }
-                        if (prefs.Glow)
+                        if ((prefs.Glow && !savingPower))
                         {
                             using (var stripe =
                                        new LinearGradientBrush(new Point(spot - h * 3, 0), new Point(spot + h * 3, 0),
@@ -640,7 +656,9 @@ partial class Glass : ApplicationContext
     protected override void ExitThreadCore()
     {
         timer.Stop();
+        conflictTimer.Dispose();
         Detach();
+        CloseQuick();
         icon.Dispose();
         optics.Dispose();
         Pane.CloseBlur();
@@ -665,13 +683,6 @@ partial class Glass : ApplicationContext
             }
             SetProcessDpiAwarenessContext((H)(-4));
             Application.EnableVisualStyles();
-            if (FindWindow("TrayWindow", "TranslucentTB") != H.Zero)
-            {
-                MessageBox.Show(
-                    "Exit TranslucentTB before starting Liquid Taskbar. Only one app can style the taskbar at a time.",
-                    "Liquid Taskbar");
-                return;
-            }
             Application.Run(new Glass());
         }
     }

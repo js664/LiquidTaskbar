@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.IO;
 using System.Text;
 using System.Diagnostics;
@@ -51,6 +51,7 @@ public class Preferences
     public Style Desktop = new Style(), Visible = Optional("Clear"), Maximized = Optional("Acrylic"),
                  Start = Optional("Normal"), Search = Optional("Normal"), Overview = Optional("Normal"),
                  Battery = Optional("Opaque");
+    public bool ReduceOnBattery = true;
     public bool Hover = true, Refraction = true, Glow = true;
     public List<Rule> Rules = new List<Rule>();
     public static Style Optional(string name)
@@ -70,6 +71,7 @@ public class Preferences
 }
 static class States
 {
+    static readonly int ownPid = Process.GetCurrentProcess().Id;
     [DllImport("user32.dll")]
     static extern bool IsIconic(H h);
     [DllImport("user32.dll")]
@@ -149,22 +151,40 @@ static class States
             H.Zero);
         return found;
     }
-    public static Style Resolve(Preferences p, H fg)
+    public static bool PowerSaver()
     {
         Power info;
-        if (p.Battery.Enabled && GetSystemPowerStatus(out info) && info.saver == 1)
-            return p.Battery;
-        if (p.Start.Enabled || p.Search.Enabled || p.Overview.Enabled)
+        return GetSystemPowerStatus(out info) && info.saver == 1;
+    }
+    internal static bool IsSearch(string app)
+    {
+        return String.Equals(app, "SearchHost", StringComparison.OrdinalIgnoreCase) ||
+               String.Equals(app, "SearchApp", StringComparison.OrdinalIgnoreCase) ||
+               String.Equals(app, "SearchUI", StringComparison.OrdinalIgnoreCase);
+    }
+    public static Style ShellStyle(Preferences p, string app, string cls, Style prior, out bool flyout)
+    {
+        flyout = true;
+        Style requested;
+        if (IsSearch(app))
+            requested = p.Search;
+        else if (app == "StartMenuExperienceHost")
+            requested = p.Start;
+        else if (cls == "MultitaskingViewFrame" || cls == "TaskSwitcherWnd" ||
+                 (cls == "XamlExplorerHostIslandWindow" && app == "explorer"))
+            requested = p.Overview;
+        else
         {
-            string app = NameOf(fg), cls = ClassOf(fg);
-            if (p.Start.Enabled && app == "StartMenuExperienceHost")
-                return p.Start;
-            if (p.Search.Enabled && (app == "SearchHost" || app == "SearchApp" || app == "SearchUI"))
-                return p.Search;
-            if (p.Overview.Enabled && (cls == "MultitaskingViewFrame" || cls == "TaskSwitcherWnd" ||
-                                       cls == "XamlExplorerHostIslandWindow" && app == "explorer"))
-                return p.Overview;
+            flyout = false;
+            return null;
         }
+        return requested.Enabled ? requested : prior ?? p.Desktop;
+    }
+    public static Style Resolve(Preferences p, H fg, Style prior, out bool flyout)
+    {
+        var shell = ShellStyle(p, NameOf(fg), ClassOf(fg), prior, out flyout);
+        if (flyout)
+            return shell;
         if (!p.Visible.Enabled && !p.Maximized.Enabled && p.Rules.Count == 0)
             return p.Desktop;
         bool seen = false, max = false;
@@ -172,6 +192,10 @@ static class States
         EnumWindows(
             (h, _) =>
             {
+                int pid;
+                GetWindowThreadProcessId(h, out pid);
+                if (pid == ownPid)
+                    return true;
                 if (!IsWindowVisible(h) || IsIconic(h) || (GetWindowLong(h, -20) & 0x8000080) != 0)
                     return true;
                 int cloaked;
@@ -184,9 +208,13 @@ static class States
                 var title = new StringBuilder(1024);
                 if (GetWindowText(h, title, title.Capacity) == 0)
                     return true;
+                string app = NameOf(h);
+                // Search can be visible before it owns keyboard focus.
+                if (IsSearch(app) || app == "StartMenuExperienceHost" || cls == "TaskSwitcherWnd" ||
+                    (cls == "XamlExplorerHostIslandWindow" && app == "explorer"))
+                    return true;
                 if (p.Rules.Count > 0)
                 {
-                    string app = NameOf(h);
                     var r = p.Rules.FirstOrDefault(x => x.Matches(app, title.ToString(), cls));
                     if (r != null)
                     {

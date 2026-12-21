@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Drawing;
 class Tests
 {
@@ -11,6 +11,19 @@ class Tests
     {
         var prefs = new Preferences();
         prefs.Validate();
+        bool flyout;
+        prefs.Visible.Enabled = true;
+        prefs.Visible.Mode = "Normal";
+        prefs.Battery.Enabled = true;
+        Check(States.ShellStyle(prefs, "SearchHost", "", prefs.Desktop, out flyout) == prefs.Desktop && flyout);
+        Check(States.ShellStyle(prefs, "SearchHost", "", prefs.Visible, out flyout) == prefs.Visible);
+        Check(States.ShellStyle(prefs, "SearchApp", "", null, out flyout) == prefs.Desktop && flyout);
+        Check(States.ShellStyle(prefs, "searchui", "", null, out flyout) == prefs.Desktop && flyout);
+        Check(!States.IsSearch("SearchIndexer"));
+        prefs.Search.Enabled = true;
+        Check(States.ShellStyle(prefs, "SearchHost", "", prefs.Desktop, out flyout) == prefs.Search);
+        Check(States.ShellStyle(prefs, "explorer", "CabinetWClass", prefs.Desktop, out flyout) == null && !flyout);
+        prefs = new Preferences();
         Check(prefs.Desktop.Material() == Finish.LiquidGlass && !prefs.Maximized.Enabled);
         Check(prefs.Glow && prefs.Refraction);
         var rule = new Rule { Process = "Example.exe", Title = "untitled", ClassName = "Test" };
