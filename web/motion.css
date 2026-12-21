@@ -1,0 +1,465 @@
+/* The preview shares the blue of the expanding header. */
+.demo {
+  background: #123cff;
+  color: white;
+  padding-top: 5vw;
+  padding-bottom: 5vw;
+}
+.demo-head {
+  margin: 0 0 3vw;
+}
+.demo-head h2,
+#install h2 {
+  font-size: clamp(54px, 9vw, 185px);
+  line-height: 1;
+  letter-spacing: -0.06em;
+}
+.letters {
+  display: inline-flex;
+}
+.letters > span {
+  display: inline-block;
+  transition:
+    translate 0.4s cubic-bezier(0.15, 0.8, 0.25, 1.4),
+    color 0.25s;
+}
+@media (hover: hover) {
+  .letters > span:hover {
+    translate: 0 -0.105em;
+    color: #93faff;
+  }
+  .letters > span:hover + span,
+  .letters > span:has(+ span:hover) {
+    translate: 0 -0.04em;
+  }
+}
+.choice {
+  padding: 1vw 1vw 0 0;
+  gap: 0;
+  isolation: isolate;
+}
+.choice button {
+  width: clamp(70px, 8.5vw, 166px);
+  height: clamp(54px, 6.1vw, 120px);
+  border: 2px solid #fff;
+  border-radius: 1vw;
+  rotate: -10deg;
+  box-shadow: 0 6px 16px #04195752;
+  transition:
+    rotate 0.45s,
+    translate 0.45s,
+    scale 0.45s;
+}
+.choice button + button {
+  margin-left: -1.6vw;
+  rotate: 4deg;
+}
+.choice button:last-child {
+  rotate: 12deg;
+}
+.choice button[aria-pressed="true"] {
+  outline: 0;
+  z-index: 1;
+  translate: 0 -1vw;
+  box-shadow:
+    0 0 0 3px #8dfaff,
+    0 8px 18px #0004;
+}
+.choice button:hover,
+.choice button:focus-visible {
+  rotate: 0deg;
+  z-index: 2;
+  translate: 0 -1.6vw;
+  scale: 1.08;
+}
+.stage {
+  height: clamp(310px, 33vw, 72svh);
+}
+.deck {
+  background: var(--ice);
+  color: var(--ink);
+  border-radius: 24px;
+  padding: 15px 22px 15px 15px;
+  margin-top: 12px;
+  gap: 1.5vw;
+}
+.land img {
+  transition: opacity 0.55s;
+}
+.land .current {
+  z-index: 1;
+}
+#install {
+  display: block;
+  padding: 0;
+  background: var(--ink);
+}
+.download-art {
+  display: flex;
+  position: relative;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4vw 5vw;
+  isolation: isolate;
+  overflow: clip;
+}
+.download-art:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: radial-gradient(
+    ellipse 42% 70% at 75% 55%,
+    #123cffa1,
+    transparent
+  );
+}
+.downloads {
+  flex: 1;
+}
+#install .downloads h2 {
+  max-width: 8ch;
+  text-wrap: balance;
+  font-size: 9.6vw;
+}
+.downloads p {
+  margin: 2vw 0;
+  font-size: clamp(14px, 1.3vw, 26px);
+}
+.sculpture {
+  width: 40vw;
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+}
+.sculpture canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  opacity: 0;
+  transition: scale 0.55s cubic-bezier(0.18, 0.79, 0.19, 1.32);
+}
+.sculpture:hover canvas {
+  scale: 1.08;
+}
+.sculpture:active canvas {
+  scale: 0.95;
+}
+.links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.links a:after {
+  content: "↗";
+  transition: translate 0.25s;
+}
+.links a:hover:after {
+  translate: 2px -2px;
+}
+#faq {
+  display: grid;
+  grid-template-columns: 1fr 2.4fr;
+  gap: 6vw;
+  background: var(--ice);
+  color: var(--ink);
+  padding: 7vw 4vw;
+}
+#faq details,
+#faq details:last-child {
+  border-color: #0717413b;
+}
+#faq summary {
+  justify-content: start;
+  padding: 2vw 0;
+  gap: 2vw;
+  font-size: clamp(19px, 2.18vw, 46px);
+  letter-spacing: -0.045em;
+  transition: color 0.3s;
+}
+#faq summary span {
+  flex: 1;
+  transition: translate 0.35s;
+}
+#faq summary small {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: var(--blue);
+}
+#faq summary svg {
+  background: #cddfff;
+  border-radius: 50%;
+  width: 40px;
+  height: 40px;
+  padding: 9px;
+  transition:
+    rotate 0.35s,
+    background 0.35s;
+}
+#faq summary:hover,
+#faq details[open] summary {
+  color: var(--blue);
+}
+#faq summary:hover span {
+  translate: 6px 0;
+}
+#faq summary:hover svg,
+#faq details[open] svg {
+  color: white;
+  background: var(--blue);
+}
+#faq p {
+  color: #2e4264;
+  padding: 0 6vw 2.4vw calc(2vw + 16px);
+  font-size: clamp(16px, 1.2vw, 24px);
+}
+footer {
+  background: var(--blue);
+  padding: 4vw 3.3vw 3vw;
+}
+.signature {
+  flex-basis: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12vw;
+  letter-spacing: -0.06em;
+  line-height: 1.1;
+  font-weight: 620;
+  padding-bottom: 3vw;
+  border-bottom: 1px solid #ffffff55;
+}
+.signature:hover {
+  opacity: 1;
+}
+.signature:after {
+  display: none;
+}
+.signature svg {
+  width: 9vw;
+  height: 9vw;
+  stroke-width: 1;
+  border: 1px solid;
+  border-radius: 50%;
+  transition:
+    background 0.3s,
+    color 0.3s,
+    translate 0.3s;
+}
+.signature:hover svg {
+  translate: 0 -4px;
+  background: white;
+  color: var(--blue);
+}
+@keyframes enterType {
+  from {
+    transform: translateY(0.6em) rotate(7deg);
+    opacity: 0;
+  }
+}
+@keyframes openScene {
+  from {
+    clip-path: inset(16% 22% round 18vw);
+  }
+  to {
+    clip-path: inset(0 round 2.2vw);
+  }
+}
+@keyframes lift {
+  from {
+    opacity: 0;
+    transform: translateY(25px);
+  }
+}
+@keyframes turnIn {
+  from {
+    transform: translateY(-8%) rotate(-36deg) scale(0.72);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .shown .letters > span {
+    animation: enterType 0.65s cubic-bezier(0.16, 0.76, 0.22, 1)
+      calc(var(--i) * 26ms) backwards;
+  }
+  .stage.shown {
+    animation: openScene 1s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .shown .sculpture {
+    animation: turnIn 1s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .deck.shown,
+  .shown .downloads,
+  #faq details.shown,
+  #faq details[open] p {
+    animation: lift 0.55s ease-out backwards;
+  }
+}
+@media (max-width: 1150px) {
+  .deck {
+    font-size: 14px;
+    gap: 1vw;
+  }
+  .modes button {
+    padding-inline: 10px;
+  }
+}
+@media (max-width: 760px) {
+  .demo {
+    padding-block: 52px 34px;
+  }
+  .demo-head {
+    margin-bottom: 26px;
+  }
+  .demo-head h2 {
+    font-size: 10vw;
+  }
+  .choice button {
+    width: 10.8vw;
+    height: 9.6vw;
+    border-radius: 7px;
+    border-width: 1px;
+  }
+  .choice button[aria-pressed="true"] {
+    box-shadow: 0 0 0 2px #8dfaff;
+  }
+  .stage {
+    height: clamp(225px, 65vw, 350px);
+  }
+  .deck {
+    padding: 12px 12px 2px;
+    border-radius: 23px;
+    gap: 10px;
+  }
+  .legacy[open] {
+    padding-bottom: 10px;
+  }
+  .legacy .modes button {
+    padding-inline: 1px;
+    font-size: 12px;
+  }
+  .download-art {
+    padding: 12vw 5vw;
+  }
+  #install .downloads h2 {
+    font-size: 12vw;
+  }
+  .downloads p {
+    margin: 22px 0;
+  }
+  .downloads .ts-button {
+    width: 100%;
+  }
+  .sculpture {
+    position: absolute;
+    right: 2vw;
+    top: 3vw;
+    width: 42vw;
+  }
+  .download-art:before {
+    background: radial-gradient(
+      ellipse 52% 42% at 79% 23%,
+      #123cffa1,
+      transparent
+    );
+  }
+  #faq {
+    display: block;
+    padding: 12vw 5vw;
+  }
+  #faq h2 {
+    margin-bottom: 26px;
+  }
+  #faq summary {
+    font-size: 18px;
+    gap: 12px;
+    padding: 18px 0;
+  }
+  #faq summary svg {
+    width: 32px;
+    height: 32px;
+    padding: 6px;
+  }
+  #faq p {
+    padding: 0 10px 24px 28px;
+  }
+  footer {
+    padding: 36px 5vw 30px;
+  }
+  .signature {
+    padding-bottom: 24px;
+    margin-bottom: 8px;
+    font-size: 11.5vw;
+  }
+}
+
+@keyframes reading {
+  from {
+    scale: 0 1;
+  }
+  to {
+    scale: 1 1;
+  }
+}
+@keyframes tilt {
+  from {
+    rotate: 18deg;
+    translate: 0 -4%;
+  }
+  to {
+    rotate: -16deg;
+    translate: 0 5%;
+  }
+}
+@keyframes fan {
+  from {
+    rotate: -8deg;
+    translate: 0 16%;
+  }
+  to {
+    rotate: 0deg;
+    translate: 0 -4%;
+  }
+}
+@supports (animation-timeline: scroll()) {
+  @media (prefers-reduced-motion: no-preference) {
+    body::after {
+      animation: reading linear both;
+      animation-timeline: scroll(root);
+    }
+    .sculpture canvas {
+      animation: tilt linear both;
+      animation-timeline: view();
+      animation-range: entry 0% exit 100%;
+    }
+    .choice {
+      animation: fan linear both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 65%;
+    }
+  }
+}
+@media (min-width: 1051px) {
+  .legacy[open] .modes {
+    top: calc(100% + 4px);
+    right: 0;
+  }
+}
+@media (max-width: 760px) {
+  .sculpture {
+    width: 37vw;
+    right: 4vw;
+    top: 5vw;
+  }
+  .demo-head h2 {
+    font-size: 10.4vw;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .letters > span:hover,
+  .letters > span:hover + span,
+  .letters > span:has(+ span:hover) {
+    translate: none;
+  }
+}

@@ -7,22 +7,26 @@ import { Pause, Play, ArrowDown } from "lucide-react";
 const fragment = `
 precision highp float;
 uniform vec2 size, cursor;
-uniform float time, pulse;
-uniform vec4 lenses[3];
+uniform float time, pulse, travel, merged;
+uniform vec4 lenses[4];
 vec2 throughGlass(vec2 pixel) {
   if(abs(pixel.y-lenses[0].y)>lenses[0].w) return pixel;
-  for(int i=0;i<3;i++) {
+  vec2 split=pixel;
+  for(int i=0;i<4;i++) {
     vec4 box=lenses[i];
+    if(i==3) box.z*=.5+.5*merged;
     vec2 local=pixel-box.xy;
     float halfLine=box.z-box.w;
     vec2 normal=local-vec2(clamp(local.x,-halfLine,halfLine),0.);
     float radius=length(normal)/max(1.,box.w);
     if(radius<1.) {
       float bevel=smoothstep(.52,1.,radius);
-      return pixel-normal*(.13+.56*bevel)-vec2(.036*local.x,0.);
+      vec2 bent=pixel-normal*(.13+.56*bevel)-vec2(.036*local.x,0.);
+      if(i==3) return mix(split,bent,merged);
+      split=bent;
     }
   }
-  return pixel;
+  return split;
 }
 vec3 metal(float v) {
   vec3 c = mix(vec3(.006,.021,.095),vec3(.012,.14,.95),smoothstep(.0,.32,v));
@@ -37,12 +41,12 @@ void main() {
   vec2 ratio=vec2(size.x/size.y,1.);
   vec2 d=(uv-cursor)*ratio;
   float r=length(d);
-  float t=time*.24;
+  float t=time*.24+travel*2.35;
   vec2 p=(uv-.5)*ratio;
   p+=.045*(cursor-.5);
   p+=d*exp(-r*r*7.)*(.46+.33*sin(24.*r-time*3.));
   p+=.043*sin(44.*r-pulse*16.)*exp(-abs(r-pulse*.52)*12.)*(1.-pulse)*d/max(.01,r);
-  p*=1.24;
+  p*=1.24-travel*.22;
   float u=p.x*.91-p.y*.36;
   float v=p.y+.33*sin(2.6*u+t)+.19*cos(u*4.3+p.y*2.-t*.7);
   float f=2.2*v+.53*sin(3.*u+v*3.-t)+.38*cos(3.2*v+t+u);
@@ -65,7 +69,8 @@ export default function Current() {
   const [still, setStill] = useState(false);
   useEffect(() => {
     const canvas = ref.current,
-      hero = canvas.closest("header");
+      hero = canvas.closest("header"),
+      track = hero.parentElement;
     const touch = matchMedia("(pointer:coarse)").matches;
     const reduce = matchMedia(
       "(prefers-reduced-motion: reduce), (max-height:590px)",
@@ -109,26 +114,33 @@ export default function Current() {
           "time",
           "pulse",
         ].map((k) => gl.getUniformLocation(program, k));
+        const travel = gl.getUniformLocation(program, "travel"),
+          merged = gl.getUniformLocation(program, "merged");
         const lenses = gl.getUniformLocation(program, "lenses[0]");
         updateLenses = () => {
           const bounds = canvas.getBoundingClientRect();
           const scale = canvas.height / bounds.height;
-          const boxes = Array.from(hero.querySelectorAll(".surface"), (el) => {
-            const b = el.getBoundingClientRect();
-            return [
-              ((b.left - bounds.left + b.width / 2) * canvas.width) /
-                bounds.width,
-              (bounds.bottom - b.bottom + b.height / 2) * scale,
-              (b.width * scale) / 2,
-              (b.height * scale) / 2,
-            ];
-          });
+          const boxes = Array.from(
+            [...hero.querySelectorAll(".pill"), hero.querySelector(".bar")],
+            (el) => {
+              const b = el.getBoundingClientRect();
+              return [
+                ((b.left - bounds.left + b.width / 2) * canvas.width) /
+                  bounds.width,
+                (bounds.bottom - b.bottom + b.height / 2) * scale,
+                (b.width * scale) / 2,
+                (b.height * scale) / 2,
+              ];
+            },
+          );
           gl.uniform4fv(lenses, boxes.flat());
         };
         draw = (x, y, t, wave) => {
           gl.uniform2f(size, canvas.width, canvas.height);
           gl.uniform2f(cursor, x, y);
           gl.uniform1f(time, t);
+          gl.uniform1f(travel, progress);
+          gl.uniform1f(merged, merge);
 
           gl.uniform1f(pulse, wave);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -136,7 +148,10 @@ export default function Current() {
         canvas.style.opacity = 1;
       }
     }
-    let frame = 0,
+    let scrollDirty = false,
+      progress = 0,
+      merge = 0,
+      frame = 0,
       prev = -100,
       t = 0,
       x = 0.6,
@@ -151,9 +166,11 @@ export default function Current() {
       if (!visible || document.hidden || !draw) return;
       const dt = now - prev;
       if (
+        scrollDirty ||
         dt >= (touch || Math.abs(tx - x) + Math.abs(ty - y) > 0.01 ? 14 : 31) ||
         reduce.matches
       ) {
+        scrollDirty = false;
         prev = now;
         if (!reduce.matches && !paused.current) t += Math.min(dt, 60) * 0.001;
         x += (tx - x) * 0.14;
@@ -166,6 +183,45 @@ export default function Current() {
     function wake() {
       if (!frame) frame = requestAnimationFrame(paint);
     }
+    const nav = hero.querySelector("nav"),
+      headline = hero.querySelector(".headline"),
+      dive = hero.querySelector(".dive");
+    const cue = hero.querySelector(".scroll-cue");
+    const nativeTimeline = CSS.supports("animation-timeline:scroll()");
+    const onScroll = (force = false) => {
+      const previous = progress;
+      const root = document.documentElement;
+
+      const b = track.getBoundingClientRect();
+      progress = reduce.matches
+        ? 0
+        : clamp(-b.top / Math.max(1, b.height - hero.offsetHeight));
+      if (!nativeTimeline)
+        root.style.setProperty(
+          "--read",
+          clamp(scrollY / Math.max(1, root.scrollHeight - root.clientHeight)),
+        );
+      if (!force && previous === progress) return;
+      nav.inert = headline.inert = cue.inert = progress > 0.17;
+      dive.inert = progress < 0.75;
+      const expand = clamp(progress * 3.6);
+      merge =
+        clamp((progress - 0.2) * 4.3) * (1 - clamp((progress - 0.62) * 4.5));
+      hero.toggleAttribute("data-joined", merge > 0.5);
+      const values = {
+        expand,
+        merge,
+        leave: clamp(progress * 5),
+        first:
+          clamp((progress - 0.21) * 6) * (1 - clamp((progress - 0.53) * 8)),
+        second: clamp((progress - 0.65) * 6),
+      };
+      for (const [key, val] of Object.entries(values))
+        hero.style.setProperty("--" + key, val.toFixed(4));
+      if (force || previous < 0.28 || progress < 0.28) updateLenses?.();
+      scrollDirty = true;
+      wake();
+    };
     const resize = () => {
       const dpr = Math.min(
         devicePixelRatio,
@@ -179,7 +235,7 @@ export default function Current() {
       canvas.width = Math.round(hero.clientWidth * dpr);
       canvas.height = Math.round(hero.clientHeight * dpr);
       gl?.viewport(0, 0, canvas.width, canvas.height);
-      updateLenses?.();
+      onScroll(true);
 
       wake();
     };
@@ -204,17 +260,8 @@ export default function Current() {
     const ro = new ResizeObserver(resize);
     ro.observe(hero);
     hero.querySelectorAll(".surface").forEach((el) => ro.observe(el));
-    // Yield to inertial scrolling on phones. Resume only once scrolling settles.
-    let scrollTimer;
-    function scroll() {
-      if (!visible || paused.current || reduce.matches) return;
-      cancelAnimationFrame(frame);
-      frame = 0;
-      clearTimeout(scrollTimer);
-      scrollTimer = setTimeout(wake, 110);
-    }
     const events = [
-      ...(touch ? [[window, "scroll", scroll]] : []),
+      [window, "scroll", () => onScroll()],
       [document, "visibilitychange", wake],
       [reduce, "change", resize],
       [hero, "pointermove", move],
@@ -226,7 +273,6 @@ export default function Current() {
     if (!draw) hero.classList.add("fallback");
     resize();
     return () => {
-      clearTimeout(scrollTimer);
       io.disconnect();
       ro.disconnect();
       cancelAnimationFrame(frame);
@@ -238,7 +284,7 @@ export default function Current() {
       <canvas className="current-art" ref={ref} aria-hidden="true" />
       <a className="scroll-cue" href="#preview">
         <ArrowDown size={17} />
-        Scroll to test
+        Scroll to explore
       </a>
       <button
         className="pause-art"

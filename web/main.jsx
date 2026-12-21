@@ -25,6 +25,8 @@ import {
 import "./style.css";
 import "./display.css";
 import "./flow.css";
+import Arrow from "./Arrow.jsx";
+import "./motion.css";
 import Current from "./Current.jsx";
 
 const repo = "https://github.com/js664/LiquidTaskbar";
@@ -109,7 +111,10 @@ const Material = React.createContext(false);
 function Pill({ children, type }) {
   const simple = React.useContext(Material);
   return simple ? (
-    <div className={"pill " + type}>{children}</div>
+    <div className={"pill " + type}>
+      {simple === "animated" && <Surface type="separate" />}
+      {children}
+    </div>
   ) : (
     <Surface type={"pill " + type}>{children}</Surface>
   );
@@ -127,7 +132,7 @@ function System() {
     </Pill>
   );
 }
-function Bar({ mode = 5, single = false }) {
+function Bar({ animated = false, mode = 5, single = false }) {
   const row = (
     <>
       {" "}
@@ -172,7 +177,8 @@ function Bar({ mode = 5, single = false }) {
       role="img"
       aria-label={modes[mode] + (single ? ", one rounded bar" : "")}
     >
-      <Material.Provider value={mode !== 5 || single}>
+      {animated && <Surface type="joined" />}
+      <Material.Provider value={animated ? "animated" : mode !== 5 || single}>
         {single ? <Surface type="continuous">{row}</Surface> : row}
       </Material.Provider>
     </div>
@@ -229,9 +235,16 @@ function Hero() {
         </nav>
         <div className="fluid">
           <Current />
+          <div className="story-words" aria-hidden="true">
+            <span>Liquid</span>
+            <span>Glass</span>
+          </div>
+          <a className="dive" href="#preview">
+            Test it out
+          </a>
         </div>
         <div className="subject">
-          <Bar />
+          <Bar animated />
         </div>
         <div className="headline">
           <h1 className="ts-title" aria-label="Liquid Taskbar">
@@ -251,6 +264,17 @@ function Hero() {
   );
 }
 
+function Letters({ text }) {
+  return (
+    <span className="letters" aria-label={text}>
+      {[...text].map((c, i) => (
+        <span aria-hidden="true" key={i} style={{ "--i": i }}>
+          {c === " " ? "\u00a0" : c}
+        </span>
+      ))}
+    </span>
+  );
+}
 function Demo() {
   const [mode, select] = useState(5);
   const [scene, setScene] = useState(0);
@@ -280,7 +304,9 @@ function Demo() {
   return (
     <section id="preview" className="demo">
       <div className="demo-head">
-        <h2>Test it out</h2>
+        <h2>
+          <Letters text="Test it out" />
+        </h2>
         <Choice scene={scene} setScene={setScene} />
       </div>
       <div className="stage" ref={stage} style={{ "--tint": tint / 100 }}>
@@ -362,46 +388,84 @@ const notes = [
   ],
 ];
 function App() {
+  useEffect(() => {
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries)
+          if (entry.isIntersecting) {
+            entry.target.classList.add("shown");
+            io.unobserve(entry.target);
+          }
+      },
+      { threshold: 0.08 },
+    );
+    document
+      .querySelectorAll(
+        ".demo-head,.stage,.deck,.download-art,#faq details,footer",
+      )
+      .forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, []);
   return (
     <>
       <Hero />
       <main>
         <Demo />
         <section id="install">
-          <div className="downloads">
-            <h2>Windows 11 x64</h2>
-            <p>Unsigned preview · Free for noncommercial use</p>
-            <Get light />
-            <div className="links">
-              <a
-                href={
-                  repo +
-                  "/releases/latest/download/LiquidTaskbar-Portable-x64.zip"
-                }
-              >
-                Portable ZIP
-              </a>
-              <a href={repo + "/releases/latest/download/SHA256SUMS.txt"}>
-                SHA-256
-              </a>
-              <a href={repo + "/releases/latest"}>Release notes</a>
+          <div className="download-art">
+            <div className="downloads">
+              <h2>
+                Windows
+                <br />
+                11 x64
+              </h2>
+              <p>Unsigned preview · Free for noncommercial use</p>
+              <Get light />
+              <div className="links">
+                <a
+                  href={
+                    repo +
+                    "/releases/latest/download/LiquidTaskbar-Portable-x64.zip"
+                  }
+                >
+                  Portable ZIP
+                </a>
+                <a href={repo + "/releases/latest/download/SHA256SUMS.txt"}>
+                  SHA-256
+                </a>
+                <a href={repo + "/releases/latest"}>Release notes</a>
+              </div>
             </div>
+            <a className="sculpture" href={exe} aria-label="Download installer">
+              <Arrow />
+            </a>
           </div>
           <div id="faq">
-            {notes.map(([q, a]) => (
-              <details key={q}>
-                <summary>
-                  {q}
-                  <Plus size={20} />
-                </summary>
-                <p>{a}</p>
-              </details>
-            ))}
+            <h2>FAQ</h2>
+            <div>
+              {notes.map(([q, a], i) => (
+                <details key={q}>
+                  <summary>
+                    <small>0{i + 1}</small>
+                    <span>{q}</span>
+                    <Plus size={20} />
+                  </summary>
+                  <p>{a}</p>
+                </details>
+              ))}
+            </div>
           </div>
         </section>
       </main>
       <footer>
-        <Logo />
+        <a
+          href="#home"
+          className="signature"
+          aria-label="Liquid Taskbar, back to top"
+        >
+          <Letters text="Liquid Taskbar" />
+          <ChevronUp />
+        </a>
         <a href={repo}>Source</a>
         <a href={repo + "/issues"}>Report a bug</a>
         <a href="./PolyForm.txt">License</a>
