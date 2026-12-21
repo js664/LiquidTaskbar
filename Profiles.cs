@@ -51,7 +51,7 @@ public class Preferences
     public Style Desktop = new Style(), Visible = Optional("Clear"), Maximized = Optional("Acrylic"),
                  Start = Optional("Normal"), Search = Optional("Normal"), Overview = Optional("Normal"),
                  Battery = Optional("Opaque");
-    public bool Hover = true;
+    public bool Hover = true, Refraction = true, Glow = true;
     public List<Rule> Rules = new List<Rule>();
     public static Style Optional(string name)
     {
@@ -115,6 +115,39 @@ static class States
         {
             return "";
         }
+    }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Frame
+    {
+        public int left, top, right, bottom;
+    }
+    [DllImport("dwmapi.dll", EntryPoint = "DwmGetWindowAttribute")]
+    static extern int FrameBounds(H h, int id, out Frame frame, int size);
+    public static bool ContentBelow(Rectangle bounds, H tray)
+    {
+        bool found = false;
+        EnumWindows(
+            (h, unused) =>
+            {
+                if (h == tray || !IsWindowVisible(h) || IsIconic(h) || IsZoomed(h) ||
+                    (GetWindowLong(h, -20) & 0x8000080) != 0)
+                    return true;
+                Frame f;
+                int cloaked;
+                if (FrameBounds(h, 9, out f, 16) != 0 || f.bottom <= bounds.Top + 4 || f.top >= bounds.Bottom ||
+                    f.left >= bounds.Right || f.right <= bounds.Left)
+                    return true;
+                if (DwmGetWindowAttribute(h, 14, out cloaked, 4) == 0 && cloaked != 0)
+                    return true;
+                string cls = ClassOf(h);
+                if (cls == "WorkerW" || cls == "Progman" || cls == "Windows.UI.Core.CoreWindow" ||
+                    cls == "Shell_SecondaryTrayWnd" || cls == "XamlExplorerHostIslandWindow")
+                    return true;
+                found = true;
+                return false;
+            },
+            H.Zero);
+        return found;
     }
     public static Style Resolve(Preferences p, H fg)
     {

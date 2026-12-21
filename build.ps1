@@ -9,11 +9,11 @@ if (!(Test-Path .\Frost.dll) -or (Get-Item .\Frost.cpp).LastWriteTimeUtc -gt (Ge
     if ($LASTEXITCODE) {throw 'Native compositor build failed'}
 }
 $fx="$env:windir\Microsoft.NET\Framework64\v4.0.30319"
-& "$fx\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /unsafe "/r:$fx\WPF\UIAutomationClient.dll" "/r:$fx\WPF\UIAutomationTypes.dll" "/r:$fx\WPF\WindowsBase.dll" /out:LiquidTaskbar.exe /win32icon:app.ico /codepage:65001 /r:System.Web.Extensions.dll Glass.cs Menu.cs Profiles.cs
+& "$fx\csc.exe" /nologo /target:winexe /platform:x64 /optimize+ /unsafe "/r:$fx\WPF\UIAutomationClient.dll" "/r:$fx\WPF\UIAutomationTypes.dll" "/r:$fx\WPF\WindowsBase.dll" /out:LiquidTaskbar.exe /win32icon:app.ico /codepage:65001 /r:System.Web.Extensions.dll Glass.cs Menu.cs Profiles.cs Refraction.cs
 if ($LASTEXITCODE) {throw 'Build failed'}
 
 
-& "$fx\csc.exe" /nologo /target:exe /main:Tests /platform:x64 /unsafe "/r:$fx\WPF\UIAutomationClient.dll" "/r:$fx\WPF\UIAutomationTypes.dll" "/r:$fx\WPF\WindowsBase.dll" /out:Tests.exe /codepage:65001 /r:System.Web.Extensions.dll Glass.cs Menu.cs Profiles.cs Tests.cs
+& "$fx\csc.exe" /nologo /target:exe /main:Tests /platform:x64 /unsafe "/r:$fx\WPF\UIAutomationClient.dll" "/r:$fx\WPF\UIAutomationTypes.dll" "/r:$fx\WPF\WindowsBase.dll" /out:Tests.exe /codepage:65001 /r:System.Web.Extensions.dll Glass.cs Menu.cs Profiles.cs Refraction.cs Tests.cs
 if ($LASTEXITCODE) {throw 'Test compilation failed'}
 & .\Tests.exe
 if ($LASTEXITCODE) {throw 'Tests failed'}

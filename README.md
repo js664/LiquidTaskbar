@@ -17,10 +17,10 @@ Liquid Taskbar gives Widgets, pinned apps and the system tray separate glass bac
 
 ![Desktop controls rendered by the Windows menu](web/public/menu.png)
 
-- Pick Normal, Opaque, Clear, Blur, Acrylic or Liquid Glass for each state. Normal restores the Windows fill. Opaque always uses a solid color. Acrylic can use a fallback color when Windows disables the effect.
+- Choose **Windows Default** or **Liquid Glass** for each state. Windows Default restores the system background and border. **Legacy options** holds Opaque, Clear, Blur and Acrylic. Opaque always uses a solid color. Acrylic can use a fallback color when Windows disables the effect.
 - Choose **Accent color** to preview red, green, blue and opacity. Change the taskbar border independently.
 - Enable profiles for visible or maximized windows, Start, Search, Task View and battery saver. Selecting a finish also enables that profile.
-- Turn hover highlights on or off under **Advanced**. Refresh the layout there after a display change.
+- Under **Advanced**, toggle hover highlights, prismatic glow or live refraction independently. Refresh the layout there after a display change.
 - Use **Pause effects** or quit to return to the Windows appearance. High contrast pauses effects automatically.
 
 ## Window rules
@@ -38,7 +38,7 @@ Choose **Advanced → Edit profiles and rules**. In `%LOCALAPPDATA%\LiquidTaskba
 ]
 ```
 
-Fields are optional. Match a process name with or without .exe, a case-insensitive title substring or an exact window class in `ClassName`. Multiple fields must all match. Use `LiquidGlass` without spaces in JSON. Accent values are signed 32-bit ARGB integers. The tray picker writes them for you.
+Fields are optional. Match a process name with or without .exe, a case-insensitive title substring or an exact window class in `ClassName`. Multiple fields must all match. Use `LiquidGlass` without spaces for Liquid Glass and `Normal` for Windows Default in JSON. Accent values are signed 32-bit ARGB integers. The tray picker writes them for you.
 
 Battery saver takes priority over Start, Search and Task View. Window rules come next, then maximized, visible and desktop. The app checks visible windows in stacking order and uses the first matching rule for each. Ignore skips that window. Configuration edits stay on this PC. The last saved file is backed up as profiles.json.bak.
 
@@ -46,7 +46,8 @@ Battery saver takes priority over Start, Search and Task View. Window rules come
 
 - **Backdrop.cpp** implements a Windows XAML Diagnostics extension. Windows loads Backdrop.dll in Explorer to change the taskbar background and stroke. It restores the original brush and opacity when the app disconnects. The extension may stay loaded until sign-out.
 - **Glass.cs** reads the positions of taskbar controls through UI Automation. It caches the rim and redraws highlights in response to pointer movement and spring motion. It checks layout and foreground state periodically.
-- **Frost.cpp** uses Windows Composition host backdrop brushes clipped to rounded rectangles. The native app uses neither a browser nor screen recording.
+- **Frost.cpp** uses Windows Composition host backdrop brushes clipped to rounded rectangles. When Search temporarily hides the button list, the app keeps the previous layout for the same taskbar bounds.
+- **Refraction.cs** uses windowed Windows Magnification controls when an eligible window extends beneath the bar. Five vertical scaling bands approximate a curved lens. The app does not save images or send them anywhere. Turn off **Advanced → Refract windows behind glass** to use the lighter frosted treatment. This optical effect can use additional memory and differs from the stronger, circular web demonstration.
 - **Menu.cs** and **Profiles.cs** provide the Windows Forms tray interface and local profile selection. No telemetry or account is required.
 
 ## Preview limits and removal

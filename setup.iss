@@ -1,7 +1,7 @@
 [Setup]
 AppId=js664.LiquidTaskbar
 AppName=Liquid Taskbar
-AppVersion=0.1.0
+AppVersion=0.2.0
 AppPublisher=js664
 AppPublisherURL=https://github.com/js664/LiquidTaskbar
 AppSupportURL=https://github.com/js664/LiquidTaskbar/issues
@@ -26,7 +26,7 @@ SolidCompression=yes
 Name: "startup"; Description: "Start Liquid Taskbar when I sign in"; Flags: unchecked
 [Files]
 Source: "LiquidTaskbar.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "Backdrop.dll"; DestDir: "{app}"; Flags: ignoreversion
+Source: "Backdrop.dll"; DestDir: "{app}"; Flags: ignoreversion; Check: InstallBackdrop
 Source: "Frost.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Glisse-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -37,3 +37,15 @@ Name: "{userstartup}\Liquid Taskbar"; Filename: "{app}\LiquidTaskbar.exe"; Tasks
 Filename: "{app}\LiquidTaskbar.exe"; Description: "Launch Liquid Taskbar"; Flags: nowait postinstall skipifsilent
 [UninstallDelete]
 Type: files; Name: "{userstartup}\Liquid Taskbar.lnk"
+
+[Code]
+// Explorer may still have the exact same helper loaded from a prior release.
+function InstallBackdrop: Boolean;
+var
+  Target: String;
+begin
+  Target := ExpandConstant('{app}\Backdrop.dll');
+  Result := True;
+  if FileExists(Target) then
+    Result := CompareText(GetSHA256OfFile(Target), '{#GetSHA256OfFile("Backdrop.dll")}') <> 0;
+end;

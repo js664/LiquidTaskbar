@@ -12,6 +12,7 @@ class Tests
         var prefs = new Preferences();
         prefs.Validate();
         Check(prefs.Desktop.Material() == Finish.LiquidGlass && !prefs.Maximized.Enabled);
+        Check(prefs.Glow && prefs.Refraction);
         var rule = new Rule { Process = "Example.exe", Title = "untitled", ClassName = "Test" };
         Check(rule.Matches("example", "UNTITLED - Editor", "Test"));
         Check(!rule.Matches("other", "Untitled", "Test"));
@@ -20,6 +21,12 @@ class Tests
             Check(new Style { Mode = mode.ToString() }.Material() == mode);
         var size = new Size(1920, 48);
         var boxes = Glass.Groups(size, 298, 1623, 158, 1694);
+        var area = new Rectangle(0, 1032, 1920, 48);
+        var empty = new System.Collections.Generic.List<Rectangle>();
+        Check(Glass.ChooseLayout(area, empty, area, boxes) == boxes);
+        Check(Glass.ChooseLayout(area, empty, new Rectangle(0, 720, 1280, 48), boxes).Count == 0);
+        Check(Glass.ChooseLayout(area, boxes, area, empty) == boxes);
+        Check(Glass.ChooseLayout(area, empty, area, null).Count == 0);
         Check(boxes.Count == 3 && boxes[1].Contains(320, 24) && boxes[2].Contains(1880, 24));
         Check(Glass.Groups(size, 280, 1300, 0, 1650).Count == 2);
         Check(Glass.Groups(size, 0, 1300, 0, 1660).Count == 2);
@@ -56,6 +63,6 @@ class Tests
             }
             Check(x == target && v == 0);
         }
-        Console.WriteLine("Passed geometry, DPI, mask and spring tests.");
+        Console.WriteLine("Passed layout recovery, profiles, rules, DPI, mask and spring tests.");
     }
 }

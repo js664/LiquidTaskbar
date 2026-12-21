@@ -52,7 +52,7 @@ class TrayRenderer : ToolStripProfessionalRenderer
     }
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
-        e.TextColor = Color.WhiteSmoke;
+        e.TextColor = e.Item.Enabled ? Color.WhiteSmoke : Color.LightGray;
         base.OnRenderItemText(e);
     }
 }
@@ -174,14 +174,17 @@ partial class Glass
                 accent |= unchecked((int)0xff000000);
             SetProp(lens.Handle, "LT.Color", (H)accent);
             SetProp(lens.Handle, "LT.Style", (H)((int)mode + (active.Border ? 0 : 256)));
-            SetProp(task, Owner, lens.Handle);
+            if (mode == Finish.Normal)
+                RemoveProp(task, Owner);
+            else
+                SetProp(task, Owner, lens.Handle);
             icon.Text = "Liquid Taskbar · " + Label(mode);
         }
         return flat || active.Material() == Finish.LiquidGlass;
     }
     static string Label(Finish m)
     {
-        return m == Finish.LiquidGlass ? "Liquid Glass" : m.ToString();
+        return m == Finish.Normal ? "Windows Default" : m == Finish.LiquidGlass ? "Liquid Glass" : m.ToString();
     }
     void Prepare(ToolStripDropDown popup)
     {
@@ -305,17 +308,10 @@ partial class Glass
             popup.Items.Add(enable);
             parent.DropDownOpening += (s, e) => enable.Checked = st.Enabled;
         }
-        var edge = new ToolStripMenuItem("Show taskbar border") { Checked = st.Border, CheckOnClick = true };
-        edge.Click += (s, e) =>
-        {
-            st.Border = edge.Checked;
-            Save();
-        };
-        popup.Items.Add(edge);
-        popup.Items.Add("Accent color…", null, (s, e) => ColorPicker(st));
-        popup.Items.Add(new ToolStripSeparator());
-        foreach (var m in new[] { Finish.Normal, Finish.Opaque, Finish.Clear, Finish.Blur, Finish.Acrylic,
-                                  Finish.LiquidGlass })
+        var legacy = new ToolStripMenuItem("Legacy options");
+        Prepare(legacy.DropDown);
+        foreach (var m in new[] { Finish.Normal, Finish.LiquidGlass, Finish.Opaque, Finish.Clear, Finish.Blur,
+                                  Finish.Acrylic })
         {
             var item = new ToolStripMenuItem(Label(m)) { Checked = m == st.Material() };
             parent.DropDownOpening += (s, e) => item.Checked = m == st.Material();
@@ -325,8 +321,25 @@ partial class Glass
                 st.Enabled = true;
                 Save();
             };
-            popup.Items.Add(item);
+            if (m == Finish.Normal || m == Finish.LiquidGlass)
+                popup.Items.Add(item);
+            else
+                legacy.DropDownItems.Add(item);
         }
+        parent.DropDownOpening += (s, e) => legacy.Checked =
+            st.Material() != Finish.Normal && st.Material() != Finish.LiquidGlass;
+        popup.Items.Add(legacy);
+        popup.Items.Add(new ToolStripSeparator());
+        var edge = new ToolStripMenuItem("Show taskbar border") { Checked = st.Border, CheckOnClick = true };
+        edge.Click += (s, e) =>
+        {
+            st.Border = edge.Checked;
+            Save();
+        };
+        popup.Items.Add(edge);
+        var color = popup.Items.Add("Accent color…", null, (s, e) => ColorPicker(st));
+        parent.DropDownOpening += (s, e) =>
+        { color.Enabled = edge.Enabled = st.Material() != Finish.Normal; };
         return parent;
     }
     void BuildMenu()
@@ -350,6 +363,21 @@ partial class Glass
             Save();
         };
         advanced.DropDownItems.Add(shine);
+        var glow = new ToolStripMenuItem("Prismatic glow") { Checked = prefs.Glow, CheckOnClick = true };
+        glow.Click += (s, e) =>
+        {
+            prefs.Glow = glow.Checked;
+            Save();
+        };
+        advanced.DropDownItems.Add(glow);
+        var refract =
+            new ToolStripMenuItem("Refract windows behind glass") { Checked = prefs.Refraction, CheckOnClick = true };
+        refract.Click += (s, e) =>
+        {
+            prefs.Refraction = refract.Checked;
+            Save();
+        };
+        advanced.DropDownItems.Add(refract);
         advanced.DropDownItems.Add(
             "Edit profiles and rules…", null,
             (s, e) => Process.Start(Path.Combine(Environment.SystemDirectory, "notepad.exe"), "\"" + config + "\""));

@@ -225,7 +225,7 @@ footer a:hover {
   gap: 1.23em;
   padding: 0 1.6em;
 }
-.apps i {
+.apps i:where(:not(.lg-drawn)) {
   display: grid;
   place-items: center;
   position: relative;

@@ -27,6 +27,8 @@ import {
   faDiscord,
 } from "@fortawesome/free-brands-svg-icons";
 import "./style.css";
+import Lens from "./Lens.jsx";
+import "./motion.css";
 
 const repo = "https://github.com/js664/LiquidTaskbar";
 const exe = repo + "/releases/latest/download/LiquidTaskbar-Setup-x64.exe";
@@ -35,7 +37,14 @@ const scenes = [
   ["Golden valley", 3],
   ["Mountain lake", 6],
 ];
-const modes = ["Normal", "Opaque", "Clear", "Blur", "Acrylic", "Liquid Glass"];
+const modes = [
+  "Windows Default",
+  "Opaque",
+  "Clear",
+  "Blur",
+  "Acrylic",
+  "Liquid Glass",
+];
 const descriptions = [
   "Windows draws its usual background.",
   "A solid fill keeps the icons easy to read.",
@@ -105,6 +114,7 @@ function Bar({ mode = 5 }) {
   return (
     <div
       className={"bar m" + mode}
+      data-glisse-refraction={mode === 5 ? undefined : "off"}
       role="img"
       aria-label={
         modes[mode] + " preview with weather, Start, Search, apps and the clock"
@@ -146,7 +156,7 @@ function Bar({ mode = 5 }) {
     </div>
   );
 }
-function Scene({ scene }) {
+function Scene({ scene, refract = false }) {
   return (
     <div className="land" aria-hidden="true">
       {scenes.map(([name, id], i) => (
@@ -155,6 +165,7 @@ function Scene({ scene }) {
           src={"./" + id + ".webp"}
           alt=""
           fetchPriority={i ? "low" : "high"}
+          data-glisse-backdrop={refract && i === scene ? "" : undefined}
           className={i === scene ? "current" : ""}
         />
       ))}
@@ -213,53 +224,67 @@ function Hero({ scene, setScene }) {
 }
 function Demo({ scene, setScene }) {
   const [mode, setMode] = useState(5);
+  const option = (i) => (
+    <button key={i} aria-pressed={mode === i} onClick={() => setMode(i)}>
+      <span
+        aria-hidden="true"
+        className={"sample sample" + i}
+        style={{
+          "--land":
+            "url(" +
+            new URL("./" + scenes[scene][1] + ".webp", document.baseURI).href +
+            ")",
+        }}
+      >
+        <b />
+        <b />
+        <b />
+      </span>
+      {modes[i]}
+    </button>
+  );
   return (
     <section id="preview" className="wrap demo">
       <div className="pair">
-        <h2>Try a finish.</h2>
+        <h2>Try Liquid Glass.</h2>
         <p aria-live="polite">{descriptions[mode]}</p>
       </div>
       <div className="stage">
-        <Scene scene={scene} />
+        <Scene scene={scene} refract={mode === 5} />
         <Choice scene={scene} setScene={setScene} />
-        <Bar key={mode} mode={mode} />
+        <Bar mode={mode} />
       </div>
-      <div className="modes" role="group" aria-label="Preview finish">
-        {modes.map((m, i) => (
-          <button key={m} aria-pressed={mode === i} onClick={() => setMode(i)}>
-            <span
-              className={"sample sample" + i}
-              style={{
-                "--land":
-                  "url(" +
-                  new URL("./" + scenes[scene][1] + ".webp", document.baseURI)
-                    .href +
-                  ")",
-              }}
-            >
-              <b />
-              <b />
-              <b />
-            </span>
-            {m}
-          </button>
-        ))}
+      <div className="modes primary" role="group" aria-label="Taskbar preview">
+        {option(0)}
+        {option(5)}
       </div>
+      <details
+        className="legacy"
+        onToggle={(e) => {
+          if (!e.currentTarget.open && mode !== 0 && mode !== 5) setMode(5);
+        }}
+      >
+        <summary>
+          Legacy options <Plus size={17} />
+        </summary>
+        <div className="modes" role="group" aria-label="Legacy options">
+          {[1, 2, 3, 4].map(option)}
+        </div>
+      </details>
       <small className="caption">
-        Interactive illustration. The Windows preview uses your own wallpaper
-        and icons.
+        Interactive illustration. The app uses your own wallpaper and icons.
       </small>
     </section>
   );
 }
 const states = [
   ["Desktop", Monitor, 5],
-  ["Visible window", PanelsTopLeft, 2],
-  ["Maximized window", Maximize, 3],
-  ["Start opened", Layers, 4],
-  ["Search opened", Search, 1],
+  ["Visible window", PanelsTopLeft, 5],
+  ["Maximized window", Maximize, 0],
+  ["Start opened", Layers, 0],
+  ["Search opened", Search, 5],
   ["Task View opened", Layers, 0],
-  ["Battery saver", BatteryFull, 1],
+  ["Battery saver", BatteryFull, 0],
 ];
 function Profiles() {
   const [selected, set] = useState(0);
@@ -272,8 +297,8 @@ function Profiles() {
           your windows.
         </h2>
         <p>
-          Keep glass on the desktop and switch to blur when you maximize an app.
-          Pick a state to see a sample setup.
+          Keep glass on the desktop and bring back the Windows default when an
+          app fills the screen. Pick a state to see a sample setup.
         </p>
       </div>
       <div className="profiles">
@@ -328,8 +353,8 @@ function Install() {
     <section className="wrap split install" id="install">
       <div>
         <h2>Get it running.</h2>
-        <p>Windows 11 x64 · Preview 0.1.0</p>
-        <Get />
+        <p>Windows 11 x64 · Preview 0.2.0</p>
+        <Get light />
         <a className="textlink" href={repo + "/releases/latest"}>
           Release notes and checksums <ArrowUpRight size={16} />
         </a>
@@ -360,6 +385,14 @@ function Install() {
   );
 }
 const faq = [
+  [
+    "What bends behind the glass?",
+    "When a window extends under the taskbar, the app uses Windows Magnification to bend a narrow strip of its live content. The buttons stay sharp. The web lens exaggerates the effect so you can see it. Turn off refraction under Advanced for lower memory use.",
+  ],
+  [
+    "Where are Clear, Blur and Acrylic?",
+    "In any profile, open Legacy options to choose Opaque, Clear, Blur or Acrylic. Your saved profiles still work.",
+  ],
   [
     "Do I need TranslucentTB?",
     "No. Liquid Taskbar runs independently. Exit any other taskbar styling utility before starting it.",
@@ -397,13 +430,48 @@ function App() {
     document
       .querySelectorAll("section")
       .forEach((node) => observer.observe(node));
-    return () => observer.disconnect();
+    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const panels = [
+      ...document.querySelectorAll(".hero,.demo,.band,.details,.end"),
+    ];
+    let frame = 0;
+    const paint = () => {
+      frame = 0;
+      for (const node of panels) {
+        const r = node.getBoundingClientRect();
+        if (r.bottom < 0 || r.top > innerHeight) continue;
+        const t = (innerHeight - r.top) / (innerHeight + r.height);
+        node.style.setProperty(
+          "--drift",
+          motion.matches ? 0 : (t - 0.5).toFixed(4),
+        );
+        node.style.setProperty(
+          "--open",
+          motion.matches ? 1 : Math.min(1, Math.max(0, t * 3.25)).toFixed(4),
+        );
+      }
+    };
+    const update = () => {
+      if (!frame) frame = requestAnimationFrame(paint);
+    };
+    paint();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    motion.addEventListener("change", update);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+      motion.removeEventListener("change", update);
+      cancelAnimationFrame(frame);
+    };
   }, []);
   return (
     <>
       <Hero {...{ scene, setScene }} />
       <main>
         <Demo {...{ scene, setScene }} />
+        <Lens />
         <Profiles />
         <Hover />
         <section className="wrap split details">
@@ -414,8 +482,8 @@ function App() {
               glass sits behind the taskbar buttons.
             </p>
             <p>
-              Use advanced rules to match a process, window title or class, or
-              ignore a window entirely.
+              Choose Windows Default or Liquid Glass. Open Advanced to control
+              glow, hover highlights and live refraction.
             </p>
             <a className="textlink" href={repo + "#window-rules"}>
               See a rule example <ArrowUpRight size={16} />
@@ -424,7 +492,7 @@ function App() {
           <img
             loading="lazy"
             src="./menu.png"
-            alt="Liquid Taskbar desktop menu with the six finishes and accent controls"
+            alt="Liquid Taskbar desktop menu showing Windows Default, Liquid Glass and Legacy options"
           />
         </section>
         <Install />

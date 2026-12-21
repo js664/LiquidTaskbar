@@ -11,7 +11,7 @@ using System.IO;
 using System.Linq;
 using H = System.IntPtr;
 
-[assembly:System.Reflection.AssemblyVersion("0.1.0.0")]
+[assembly:System.Reflection.AssemblyVersion("0.2.0.0")]
 [assembly:System.Reflection.AssemblyTitle("Liquid Taskbar")]
 [assembly:System.Reflection.AssemblyProduct("Liquid Taskbar")]
 class Pane : NativeWindow, IDisposable
@@ -34,7 +34,7 @@ class Pane : NativeWindow, IDisposable
     public Pane(bool layered)
     {
         CreateHandle(new CreateParams { Caption = "Liquid Taskbar", Style = unchecked((int)0x80000000),
-                                        ExStyle = 0x080000a0 | (layered ? 0x80000 : 0x200000) });
+                                        ExStyle = 0x080000a8 | (layered ? 0x80000 : 0x200000) });
     }
     protected override void WndProc(ref Message m)
     {
@@ -92,7 +92,7 @@ static class Optics
     {
         return Math.Max(0, Math.Min(1, t));
     }
-    public static unsafe Bitmap Make(Size size, List<Rectangle> boxes)
+    public static unsafe Bitmap Make(Size size, List<Rectangle> boxes, bool glow = true)
     {
         Bitmap img = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
         var bits = img.LockBits(new Rectangle(Point.Empty, size), ImageLockMode.WriteOnly, img.PixelFormat);
@@ -114,12 +114,20 @@ static class Optics
                     double t = Sat(depth / 8), pull = 1 - Math.Sqrt((2 - t) * t);
                     double reflection = (.028 + .045 * Math.Pow(Sat(.5 - dy / (2 * r)), 4) + .19 * pull * face) * cover;
                     double white = rim + (1 - rim) * reflection;
+                    // Coloured light catches the two sides of the bevel at different angles.
+                    double phase = (x - b.Left) / (double)b.Width * 8.6 + dy / r;
+                    double cyan = .5 + .5 * Math.Cos(phase);
+                    double band = glow ? (.48 * pull + .13 * Math.Exp(-Math.Max(0, depth) * .24)) * cover : 0;
+                    double bloom = glow ? .15 * Sat(1 + depth / 4) * (1 - cover) : 0;
+                    double shine = band + bloom;
                     double shadow = .28 * Sat(1 + depth / 4) * (1 - cover);
-                    double alpha = white + (1 - white) * (.23 * cover + shadow);
+                    double alpha = white + (1 - white) * (.25 * cover + shadow);
+                    double lit = shine * (1 - alpha);
+                    alpha += lit;
                     byte *pixel = row + x * 4;
-                    pixel[0] = (byte)(255 * white + 14 * (alpha - white));
-                    pixel[1] = (byte)(251 * white + 7 * (alpha - white));
-                    pixel[2] = (byte)(246 * white + 4 * (alpha - white));
+                    pixel[0] = (byte)(255 * white + 14 * (alpha - white - lit) + 255 * lit);
+                    pixel[1] = (byte)(251 * white + 7 * (alpha - white - lit) + (142 + 109 * cyan) * lit);
+                    pixel[2] = (byte)(246 * white + 4 * (alpha - white - lit) + (225 - 142 * cyan) * lit);
                     pixel[3] = (byte)(255 * alpha);
                 }
             }
@@ -172,6 +180,11 @@ partial class Glass : ApplicationContext
         GetWindowRect(h, out b);
         return Rectangle.FromLTRB(b.l, b.t, b.r, b.b);
     }
+    Refraction optics = new Refraction();
+    bool refracting;
+    int inspectDue;
+    Rectangle cachedBar;
+    List<Rectangle> cachedGroups;
     Pane lens = new Pane(true);
     Pane[] frost = { new Pane(false), new Pane(false), new Pane(false) };
     Timer timer = new Timer();
@@ -189,7 +202,7 @@ partial class Glass : ApplicationContext
         Path.DirectorySeparatorChar;
     bool insideTick;
     int nextLayout;
-    H lastForeground;
+    H lastForeground, lastPlaced;
     [DllImport("user32.dll")]
     static extern bool DestroyIcon(H h);
     static Icon TrayIcon()
@@ -233,6 +246,7 @@ partial class Glass : ApplicationContext
     {
         if (visible)
         {
+            optics.Hide();
             lens.Hide();
             foreach (var f in frost)
                 f.Hide();
@@ -301,6 +315,40 @@ partial class Glass : ApplicationContext
         result.RemoveAll(b => b.Width < b.Height || b.Left < 0 || b.Right > bar.Width);
         return result;
     }
+    // Search moves Explorer into a different z-order band. Its UIA children
+    // disappear briefly even though the same taskbar is still visible.
+    internal static List<Rectangle> ChooseLayout(Rectangle bar, List<Rectangle> current, Rectangle lastBar,
+                                                 List<Rectangle> previous)
+    {
+        if (current.Count == 0 && previous != null && bar == lastBar)
+            return previous;
+        return current;
+    }
+    List<Rectangle> StableLayout()
+    {
+        var list = new List<Rectangle>();
+        try
+        {
+            list = Layout();
+        }
+        catch (ElementNotAvailableException)
+        {
+        }
+        catch (COMException)
+        {
+        }
+        catch (InvalidOperationException)
+        {
+        }
+        if (list.Count == 0)
+        {
+            nextLayout = unchecked(Environment.TickCount + 850);
+            return ChooseLayout(bar, list, cachedBar, cachedGroups);
+        }
+        cachedGroups = list;
+        cachedBar = bar;
+        return list;
+    }
     void Tick()
     {
         if (insideTick)
@@ -309,6 +357,7 @@ partial class Glass : ApplicationContext
         int interval = 100;
         try
         {
+            optics.Trim();
             if (paused || SystemInformation.HighContrast)
             {
                 Detach();
@@ -327,6 +376,17 @@ partial class Glass : ApplicationContext
             }
             var screen = Screen.FromHandle(task).Bounds;
             H fg = GetForegroundWindow();
+            // Prime the cache even when a non-glass profile is active at launch.
+            // A Search-specific glass profile can then start without a UIA tree.
+            if (task != tray || bounds != bar)
+            {
+                cachedGroups = null;
+                cachedBar = Rectangle.Empty;
+                tray = task;
+                bar = bounds;
+                dirty = true;
+                StableLayout();
+            }
             if (!SelectStyle(task, fg))
             {
                 dirty = false;
@@ -343,12 +403,22 @@ partial class Glass : ApplicationContext
             }
             Rectangle rb = Rect(FindWindowEx(task, H.Zero, "ReBarWindow32", null)),
                       nt = Rect(FindWindowEx(task, H.Zero, "TrayNotifyWnd", null));
-            bool changed = task != tray || bar != bounds || rb != rebar || nt != notify;
+            bool changed = rb != rebar || nt != notify;
             tray = task;
             bar = bounds;
             rebar = rb;
             notify = nt;
             int now = Environment.TickCount;
+            if (changed || dirty || lastForeground != fg || unchecked(now - inspectDue) >= 0)
+            {
+                inspectDue = unchecked(now + 350);
+                bool want = !flat && prefs.Refraction && !optics.Failed && States.ContentBelow(bar, task);
+                if (want != refracting)
+                {
+                    refracting = want;
+                    dirty = true;
+                }
+            }
             if (lastForeground != fg)
             {
                 lastForeground = fg;
@@ -358,9 +428,12 @@ partial class Glass : ApplicationContext
                 (nextLayout != 0 && unchecked(now - nextLayout) >= 0))
             {
                 nextLayout = 0;
-                var list = flat ? new List<Rectangle> { new Rectangle(Point.Empty, bar.Size) } : Layout();
+                var list = flat ? new List<Rectangle> { new Rectangle(Point.Empty, bar.Size) } : StableLayout();
                 if (list.Count == 0)
                 {
+                    // With no usable geometry, let Windows draw its bar until UIA returns.
+                    RemoveProp(task, Owner);
+                    dirty = true;
                     Hide();
                     refresh = 0;
                     timer.Interval = 750;
@@ -371,7 +444,24 @@ partial class Glass : ApplicationContext
                 {
                     boxes = list;
                     var next = flat ? new Bitmap(bar.Width, bar.Height, PixelFormat.Format32bppPArgb)
-                                    : Optics.Make(bar.Size, boxes);
+                                    : Optics.Make(bar.Size, boxes, prefs.Glow);
+                    if (refracting)
+                    {
+                        using (var g = Graphics.FromImage(next)) using (
+                            var ink = new SolidBrush(Color.FromArgb(83, 8, 19, 37))) foreach (var box in boxes)
+                        {
+                            var inner = Rectangle.Inflate(box, -2, -2);
+                            using (var cut = new GraphicsPath())
+                            {
+                                int d = inner.Height;
+                                cut.AddArc(inner.X, inner.Y, d, d, 90, 180);
+                                cut.AddArc(inner.Right - d, inner.Y, d, d, 270, 180);
+                                cut.CloseFigure();
+                                g.SmoothingMode = SmoothingMode.AntiAlias;
+                                g.FillPath(ink, cut);
+                            }
+                        }
+                    }
                     if ((active.Accent >> 24) != 0)
                         using (var g = Graphics.FromImage(next)) using (
                             var tint = new SolidBrush(Color.FromArgb(active.Accent)))
@@ -390,6 +480,9 @@ partial class Glass : ApplicationContext
                                         g.FillPath(tint, mask);
                                     }
                         }
+                    optics.Hide();
+                    if (refracting && !optics.Configure(bar, boxes, task, lens.Handle))
+                        refracting = false;
                     dirty = false;
                     if (idle != null)
                         idle.Dispose();
@@ -398,7 +491,7 @@ partial class Glass : ApplicationContext
                     Array.Clear(speed, 0, speed.Length);
                     for (int j = 0; j < frost.Length; j++)
                     {
-                        if (j >= boxes.Count || active.Material() == Finish.Clear)
+                        if (refracting || j >= boxes.Count || active.Material() == Finish.Clear)
                             frost[j].Hide();
                         else
                             frost[j].Frost(j, boxes[j].Size);
@@ -408,17 +501,29 @@ partial class Glass : ApplicationContext
                     previous = -1;
                 }
             }
-            if (!visible || GetWindow(tray, 2) != lens.Handle ||
-                (active.Material() != Finish.Clear && GetWindow(lens.Handle, 2) != frost[0].Handle))
+            bool place = !visible || lastPlaced != fg ||
+                         (active.Material() != Finish.Clear &&
+                          GetWindow(lens.Handle, 2) != (refracting ? optics.Handle : frost[0].Handle));
+            if (place)
             {
                 lens.Place(tray, bar);
-                for (int j = 0; j < boxes.Count && active.Material() != Finish.Clear; j++)
+                lastPlaced = fg;
+                for (int j = 0; !refracting && j < boxes.Count && active.Material() != Finish.Clear; j++)
                 {
                     Rectangle b = boxes[j];
                     b.Offset(bar.Location);
                     frost[j].Place(j == 0 ? lens.Handle : frost[j - 1].Handle, b);
                 }
                 visible = true;
+            }
+            if (refracting)
+            {
+                interval = 50;
+                if (!optics.Update(lens.Handle, bar, now, place))
+                {
+                    dirty = true;
+                    refracting = false;
+                }
             }
             Point p = Cursor.Position;
             int hit = -1;
@@ -484,6 +589,11 @@ partial class Glass : ApplicationContext
                         using (var pen = new Pen(Color.FromArgb((int)(86 * power[i]), Color.White), 1.3f)) using (
                             var tint = new SolidBrush(Color.FromArgb((int)(16 * power[i]), Color.White)))
                         {
+                            if (prefs.Glow)
+                            {
+                                using (var glow = new Pen(Color.FromArgb((int)(49 * power[i]), 120, 206, 255), 4f))
+                                    g.DrawPath(glow, shape);
+                            }
                             g.DrawPath(pen, shape);
                             g.FillPath(tint, shape);
                         }
@@ -498,6 +608,28 @@ partial class Glass : ApplicationContext
                                 g.FillPath(light, path);
                             }
                         }
+                        if (prefs.Glow)
+                        {
+                            using (var stripe =
+                                       new LinearGradientBrush(new Point(spot - h * 3, 0), new Point(spot + h * 3, 0),
+                                                               Color.Transparent, Color.Transparent))
+                            {
+                                int intensity = (int)(185 * power[i]);
+                                stripe.InterpolationColors = new ColorBlend {
+                                    Positions = new float[] { 0, .32f, .5f, .68f, 1 },
+                                    Colors = new[] { Color.Transparent, Color.FromArgb(intensity, 118, 233, 255),
+                                                     Color.FromArgb(intensity, 255, 255, 255),
+                                                     Color.FromArgb(intensity, 219, 146, 255), Color.Transparent }
+                                };
+                                stripe.WrapMode = WrapMode.TileFlipX;
+                                using (var line = new Pen(stripe, 3f))
+                                {
+                                    g.SetClip(new Rectangle(spot - h * 3, b.Top, 6 * h, b.Height),
+                                              CombineMode.Intersect);
+                                    g.DrawPath(line, shape);
+                                }
+                            }
+                        }
                         g.ResetClip();
                     }
                 }
@@ -510,6 +642,7 @@ partial class Glass : ApplicationContext
         timer.Stop();
         Detach();
         icon.Dispose();
+        optics.Dispose();
         Pane.CloseBlur();
         lens.Dispose();
         foreach (var f in frost)
