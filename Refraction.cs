@@ -5,9 +5,8 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using H = System.IntPtr;
 
-// A windowed Windows magnifier samples only the taskbar strip. Five adjacent
-// vertical scales form a cylindrical lens. Windows keeps all pixels in the
-// native controls. There is no desktop readback or image callback.
+// A single windowed Magnifier provides the taskbar strip. The callback
+// samples that frame through a cached Glisse lens map. No frames are retained.
 sealed class Refraction : NativeWindow, IDisposable
 {
     [StructLayout(LayoutKind.Sequential)]
@@ -20,7 +19,16 @@ sealed class Refraction : NativeWindow, IDisposable
     [DllImport("Magnification.dll")]
     static extern bool MagUninitialize();
     [DllImport("Magnification.dll")]
-    static extern bool MagSetWindowTransform(H h, float[] matrix);
+    static extern bool MagSetImageScalingCallback(H h, Scale callback);
+    [StructLayout(LayoutKind.Sequential)]
+    struct Header
+    {
+        public uint width, height;
+        public Guid format;
+        public uint stride, offset;
+        public UIntPtr size;
+    }
+    delegate bool Scale(H hwnd, H src, Header input, H dst, Header output, Source raw, Source clipped, H dirty);
     [DllImport("Magnification.dll")]
     static extern bool MagSetWindowSource(H h, Source bounds);
     [DllImport("Magnification.dll")]
@@ -42,8 +50,112 @@ sealed class Refraction : NativeWindow, IDisposable
     static extern int CombineRgn(H dest, H first, H second, int op);
     [DllImport("gdi32.dll")]
     static extern bool DeleteObject(H obj);
-    readonly H[] bands = new H[5];
-    readonly Source[] sources = new Source[5];
+    H surface;
+    Source source;
+    readonly Scale scale;
+    int[] map;
+    int width, height;
+    volatile bool received;
+    uint fingerprint;
+    int stillFrames;
+    public int Interval
+    {
+        get {
+            return stillFrames >= 10 ? 80 : 15;
+        }
+    }
+    public void Wake()
+    {
+        if (stillFrames >= 10)
+            due = Environment.TickCount;
+        stillFrames = 0;
+    }
+    int started;
+    public Refraction()
+    {
+        scale = Draw;
+    }
+
+    // Glisse profile and normal displacement, Kelvin Zhang (MIT).
+    // The quartic bevel curves at the rim and becomes flat at the center.
+    internal static double Bend(double t, double bezel, double thickness)
+    {
+        double u = 1 - Math.Max(.001, Math.Min(1, t));
+        double surface = Math.Pow(1 - u * u * u * u, .25);
+        double incident = Math.Atan(u * u * u / (surface * surface * surface));
+        double refracted = Math.Asin(Math.Sin(incident) / 1.5);
+        return Math.Tan(incident - refracted) * (thickness + surface * bezel);
+    }
+    internal static int[] Map(Size size, List<Rectangle> boxes)
+    {
+        int w = size.Width, h = size.Height;
+        var pixels = new int[checked(w * h)];
+        foreach (var b in boxes)
+        {
+            double radius = b.Height * .5;
+            double bezel = radius * .75;
+            var curve = new double[128];
+            for (int i = 0; i < curve.Length; i++)
+                curve[i] = Bend(i / 127.0, bezel, radius * .50);
+            for (int y = b.Top; y < b.Bottom; y++)
+            {
+                double dy = y + .5 - b.Y - radius;
+                for (int x = b.Left; x < b.Right; x++)
+                {
+                    double dx = Math.Min(0, x + .5 - b.Left - radius) + Math.Max(0, x + .5 - b.Right + radius);
+                    double d = Math.Sqrt(dx * dx + dy * dy);
+                    if (d > radius)
+                        continue;
+                    double depth = (radius - d) / bezel;
+                    // A slight convex center blends into the stronger edge refraction.
+                    double shift = .065 + (depth >= 1 ? 0 : curve[(int)(depth * 127)] / Math.Max(d, .01));
+                    // Inward samples keep the lens inside the physical display.
+                    int sx = Math.Max(1, Math.Min(w - 2, (int)Math.Round(x - dx * shift)));
+                    int sy = Math.Max(1, Math.Min(h - 2, (int)Math.Round(y - dy * shift)));
+                    pixels[y * w + x] = sy * w + sx;
+                }
+            }
+        }
+        return pixels;
+    }
+    static bool Valid(Header h, int w, int rows)
+    {
+        return h.width == w && h.height == rows && h.stride == w * 4 && h.offset == 0 &&
+               h.size.ToUInt64() >= (ulong)w * (ulong)rows * 4;
+    }
+    unsafe bool Draw(H hwnd, H src, Header input, H dst, Header output, Source raw, Source clipped, H dirty)
+    {
+        var field = map;
+        int w = width, rows = height;
+        if (field == null || field.Length != w * rows || src == H.Zero || dst == H.Zero || src == dst ||
+            input.format != output.format || !Valid(input, w, rows) || !Valid(output, w, rows))
+            return false;
+        uint *a = (uint *)src, b = (uint *)dst;
+        // Cheap motion detection. A static strip still refreshes so a newly
+        // moving window can bring the refresh rate back up automatically.
+        uint sample = 2166136261;
+        for (int i = 0; i < field.Length; i += 37)
+            sample = unchecked((sample ^ a[i]) * 16777619);
+        stillFrames = sample == fingerprint ? Math.Min(10, stillFrames + 1) : 0;
+        fingerprint = sample;
+        for (int i = 0; i < field.Length; i++)
+        {
+            int k = field[i];
+            if (k == 0)
+            {
+                b[i] = a[i];
+                continue;
+            }
+            // Four taps soften small text without blurring the actual taskbar icons.
+            uint l = a[k - 1], r = a[k + 1], u = a[k - w], v = a[k + w];
+            const uint mask = 0x00ff00ff;
+            uint rb = ((l & mask) + (r & mask) + (u & mask) + (v & mask)) >> 2;
+            uint g = ((l & 0xff00) + (r & 0xff00) + (u & 0xff00) + (v & 0xff00)) >> 2;
+            b[i] = 0xff000000 | (rb & mask) | (g & 0xff00);
+        }
+        received = true;
+        return true;
+    }
     bool initialized, failed, visible;
     int due, releaseAt;
     public bool Failed
@@ -74,12 +186,9 @@ sealed class Refraction : NativeWindow, IDisposable
                                             ExStyle = 0x80800a8 });
             if (!SetLayeredWindowAttributes(Handle, 0, 241, 2))
                 return Fail();
-            for (int i = 0; i < bands.Length; i++)
-            {
-                bands[i] = CreateWindowEx(0, "Magnifier", "", 0x50000000, 0, 0, 1, 1, Handle, H.Zero, H.Zero, H.Zero);
-                if (bands[i] == H.Zero)
-                    return Fail();
-            }
+            surface = CreateWindowEx(0, "Magnifier", "", 0x50000000, 0, 0, 1, 1, Handle, H.Zero, H.Zero, H.Zero);
+            if (surface == H.Zero || !MagSetImageScalingCallback(surface, scale))
+                return Fail();
         }
         H region = H.Zero;
         foreach (var b in boxes)
@@ -99,21 +208,15 @@ sealed class Refraction : NativeWindow, IDisposable
             DeleteObject(region);
             return Fail();
         }
-        int height = boxes[0].Height, top = boxes[0].Top;
-        int a = Math.Max(2, height / 8), bnd = height / 3;
-        int[] dest = { 0, a, bnd, height - bnd, height - a, height };
-        int edge = Math.Max(1, a / 2);
-        int[] src = { a + edge, a * 2, bnd, height - bnd, height - a * 2, height - a - edge };
-        for (int i = 0; i < bands.Length; i++)
-        {
-            int h = dest[i + 1] - dest[i], span = Math.Max(1, src[i + 1] - src[i]);
-            if (!SetWindowPos(bands[i], H.Zero, 0, top + dest[i], bar.Width, h, 0x14) ||
-                !MagSetWindowFilterList(bands[i], 0, 2, new[] { tray, lens }) ||
-                !MagSetWindowTransform(bands[i], new float[] { 1, 0, 0, 0, (float)h / span, 0, 0, 0, 1 }))
-                return Fail();
-            sources[i] = new Source { left = bar.Left, right = bar.Right, top = bar.Top + top + src[i],
-                                      bottom = bar.Top + top + src[i + 1] };
-        }
+        width = bar.Width;
+        height = bar.Height;
+        map = Map(bar.Size, boxes);
+        source = new Source { left = bar.Left, top = bar.Top, right = bar.Right, bottom = bar.Bottom };
+        received = false;
+        stillFrames = 0;
+        if (!SetWindowPos(surface, H.Zero, 0, 0, width, height, 0x14) ||
+            !MagSetWindowFilterList(surface, 0, 2, new[] { tray, lens }))
+            return Fail();
         return true;
     }
     bool Fail()
@@ -140,22 +243,29 @@ sealed class Refraction : NativeWindow, IDisposable
     {
         if (!visible || place)
         {
+            if (!visible)
+            {
+                if (!MagSetWindowSource(surface, source))
+                    return Fail();
+                due = unchecked(now + 10);
+            }
             if (!SetWindowPos(Handle, after, bar.Left, bar.Top, bar.Width, bar.Height, 0x50))
                 return Fail();
+            if (!visible)
+                started = now;
             visible = true;
-            due = now;
         }
         if (unchecked(now - due) >= 0)
         {
-            due = unchecked(now + 48);
-            for (int i = 0; i < bands.Length; i++)
-                if (!MagSetWindowSource(bands[i], sources[i]))
-                    return Fail();
+            due = unchecked(now + (Interval == 80 ? 65 : 10));
+            if (!MagSetWindowSource(surface, source) || (!received && unchecked(now - started) > 350))
+                return Fail();
         }
         return true;
     }
     public void Dispose()
     {
+        map = null;
         if (Handle != H.Zero)
             DestroyHandle();
         if (initialized)

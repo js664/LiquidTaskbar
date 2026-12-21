@@ -11,7 +11,7 @@ using System.IO;
 using System.Linq;
 using H = System.IntPtr;
 
-[assembly:System.Reflection.AssemblyVersion("0.2.1.0")]
+[assembly:System.Reflection.AssemblyVersion("0.3.0.0")]
 [assembly:System.Reflection.AssemblyTitle("Liquid Taskbar")]
 [assembly:System.Reflection.AssemblyProduct("Liquid Taskbar")]
 class Pane : NativeWindow, IDisposable
@@ -31,6 +31,20 @@ class Pane : NativeWindow, IDisposable
     static extern bool DeleteObject(H obj);
     [DllImport("gdi32.dll")]
     static extern bool DeleteDC(H dc);
+    [DllImport("user32.dll")]
+    static extern bool RegisterShellHookWindow(H hwnd);
+    [DllImport("user32.dll")]
+    static extern bool DeregisterShellHookWindow(H hwnd);
+    [DllImport("user32.dll")]
+    static extern int RegisterWindowMessage(string name);
+    int shellMessage;
+    public Action Changed;
+    public void WatchShell(Action changed)
+    {
+        Changed = changed;
+        shellMessage = RegisterWindowMessage("SHELLHOOK");
+        RegisterShellHookWindow(Handle);
+    }
     public Pane(bool layered)
     {
         CreateHandle(new CreateParams { Caption = "Liquid Taskbar", Style = unchecked((int)0x80000000),
@@ -38,6 +52,8 @@ class Pane : NativeWindow, IDisposable
     }
     protected override void WndProc(ref Message m)
     {
+        if (shellMessage != 0 && m.Msg == shellMessage && (m.WParam == (H)1 || m.WParam == (H)2))
+            Changed();
         if (m.Msg == 0x84)
         {
             m.Result = (H)(-1);
@@ -81,6 +97,8 @@ class Pane : NativeWindow, IDisposable
     }
     public void Dispose()
     {
+        if (shellMessage != 0)
+            DeregisterShellHookWindow(Handle);
         DestroyHandle();
     }
 }
@@ -112,7 +130,7 @@ static class Optics
                     double cover = Sat(depth * scale + .5);
                     double rim = .55 * Math.Pow(Math.Min(1, face), 1.5) * (1 - Math.Pow(Sat(along), 1.5)) * cover;
                     double t = Sat(depth / 8), pull = 1 - Math.Sqrt((2 - t) * t);
-                    double reflection = (.028 + .045 * Math.Pow(Sat(.5 - dy / (2 * r)), 4) + .19 * pull * face) * cover;
+                    double reflection = (.045 * Math.Pow(Sat(.5 - dy / (2 * r)), 4) + .19 * pull * face) * cover;
                     double white = rim + (1 - rim) * reflection;
                     // Coloured light catches the two sides of the bevel at different angles.
                     double phase = (x - b.Left) / (double)b.Width * 8.6 + dy / r;
@@ -121,7 +139,7 @@ static class Optics
                     double bloom = glow ? .15 * Sat(1 + depth / 4) * (1 - cover) : 0;
                     double shine = band + bloom;
                     double shadow = .28 * Sat(1 + depth / 4) * (1 - cover);
-                    double alpha = white + (1 - white) * (.25 * cover + shadow);
+                    double alpha = white + (1 - white) * shadow;
                     double lit = shine * (1 - alpha);
                     alpha += lit;
                     byte *pixel = row + x * 4;
@@ -190,7 +208,7 @@ partial class Glass : ApplicationContext
     Timer timer = new Timer();
     NotifyIcon icon = new NotifyIcon();
     List<Rectangle> boxes = new List<Rectangle>();
-    Bitmap idle;
+    Bitmap idle, clearRim;
     H tray;
     Rectangle bar, rebar, notify;
     bool visible, hover = true;
@@ -201,7 +219,7 @@ partial class Glass : ApplicationContext
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LiquidTaskbar") +
         Path.DirectorySeparatorChar;
     bool insideTick;
-    int nextLayout, shellPlacementDue;
+    int nextLayout, settleLayout, shellPlacementDue;
     H lastForeground, lastPlaced;
     [DllImport("user32.dll")]
     static extern bool DestroyIcon(H h);
@@ -239,6 +257,14 @@ partial class Glass : ApplicationContext
             if (e.Button == MouseButtons.Left || e.Button == MouseButtons.Right)
                 ShowQuick();
         };
+        lens.WatchShell(() =>
+                        {
+                            if (!prefs.SingleBar && !flat)
+                            {
+                                nextLayout = unchecked(Environment.TickCount + 160);
+                                settleLayout = unchecked(Environment.TickCount + 590);
+                            }
+                        });
         StartConflictCheck();
 
         timer.Tick += (s, e) => Tick();
@@ -277,7 +303,7 @@ partial class Glass : ApplicationContext
                     continue;
                 int l = (int)r.Left - bar.X, h = (int)r.Right - bar.X;
                 string id = c.AutomationId, cls = c.ClassName;
-                if (id == "WidgetsButton")
+                if (id == "WidgetsButton" && !prefs.HideWidgets)
                 {
                     wr = h;
                 }
@@ -303,14 +329,22 @@ partial class Glass : ApplicationContext
         right = Math.Max(0, Math.Min(bar.Width, right));
         int pad = Math.Max(2, bar.Height / 16), gap = pad * 2, extra = pad * 3;
         int left = Math.Max(pad, start - extra), finish = Math.Min(bar.Width - pad, end + extra);
-        if (wr > 0 && wr <= start)
+        // Merge crowded groups before the rounded end caps would clip Start.
+        if (wr > 0 && wr <= start && start - wr < gap + extra * 2)
+            left = pad;
+        else if (wr > 0 && wr <= start)
         {
             int edge = Math.Min(wr + extra, (wr + start - gap) / 2);
             left = Math.Max(left, edge + gap);
             result.Add(Rectangle.FromLTRB(pad, pad, edge, bar.Height - pad));
         }
         int split = Math.Max(right - extra, (right + end + gap) / 2);
-        if (right < bar.Width)
+        if (right < bar.Width && right - end < gap + extra * 2)
+        {
+            finish = bar.Width - pad;
+            right = bar.Width;
+        }
+        else if (right < bar.Width)
             finish = Math.Min(finish, split - gap);
         if (finish > left)
             result.Add(Rectangle.FromLTRB(left, pad, finish, bar.Height - pad));
@@ -329,8 +363,15 @@ partial class Glass : ApplicationContext
             return previous;
         return current;
     }
+    internal static List<Rectangle> SingleGroup(Size size)
+    {
+        int pad = Math.Max(2, size.Height / 16);
+        return new List<Rectangle> { new Rectangle(pad, pad, size.Width - pad * 2, size.Height - pad * 2) };
+    }
     List<Rectangle> StableLayout()
     {
+        if (prefs.SingleBar)
+            return SingleGroup(bar.Size);
         // The Search flyout may expose an incomplete UIA tree with the same taskbar handle.
         if (shellFlyout && cachedGroups != null && bar == cachedBar)
             return cachedGroups;
@@ -356,6 +397,25 @@ partial class Glass : ApplicationContext
         cachedGroups = list;
         cachedBar = bar;
         return list;
+    }
+    bool ClearBackground
+    {
+        get {
+            return active.Material() == Finish.Clear || (!flat && prefs.Tint == 0 && !refracting);
+        }
+    }
+    [StructLayout(LayoutKind.Sequential)] struct GuiState
+    {
+        public int size, flags;
+        public H active, focus, capture, menu, move, caret;
+        public Bounds caretRect;
+    }
+    [DllImport("user32.dll")]
+    static extern bool GetGUIThreadInfo(int thread, ref GuiState state);
+    static bool Moving()
+    {
+        var info = new GuiState { size = Marshal.SizeOf(typeof(GuiState)) };
+        return GetGUIThreadInfo(0, ref info) && (info.flags & 2) != 0;
     }
     void Tick()
     {
@@ -406,7 +466,9 @@ partial class Glass : ApplicationContext
             }
             if (!screen.Contains(new Point(bounds.Left + 10, bounds.Top + bounds.Height / 2)) ||
                 (fg != task && fg != FindWindow("Progman", null) && fg != FindWindow("WorkerW", null) &&
-                 Rect(fg).Contains(screen) && !shellFlyout))
+                 Rect(fg).Contains(screen) && !shellFlyout &&
+                 GetAncestor(WindowFromPoint(new Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2)),
+                             2) != task))
             {
                 Hide();
                 return;
@@ -419,27 +481,41 @@ partial class Glass : ApplicationContext
             rebar = rb;
             notify = nt;
             int now = Environment.TickCount;
+            bool moving = !flat && prefs.Refraction && !savingPower && !shellFlyout && Moving();
+            if (moving)
+                interval = 15;
+            bool lensChanged = false;
             if (changed || dirty || lastForeground != fg || unchecked(now - inspectDue) >= 0)
             {
-                inspectDue = unchecked(now + 350);
+                inspectDue = unchecked(now + (moving && !refracting ? 32 : refracting ? 240 : 160));
                 bool want = !flat && prefs.Refraction && !savingPower && !shellFlyout && !optics.Failed &&
                             States.ContentBelow(bar, task);
                 if (want != refracting)
                 {
                     refracting = want;
-                    dirty = true;
+                    lensChanged = true;
                 }
             }
             if (lastForeground != fg)
             {
                 lastForeground = fg;
-                nextLayout = unchecked(now + 450);
+                nextLayout = unchecked(now + 160);
+                settleLayout = unchecked(now + 590);
             }
-            if (dirty || changed || refresh == 0 || unchecked(now - refresh) >= 0 ||
+            if (settleLayout != 0 && unchecked(now - settleLayout) >= 0)
+            {
+                settleLayout = 0;
+                nextLayout = now;
+            }
+            if (lensChanged || dirty || changed || refresh == 0 || unchecked(now - refresh) >= 0 ||
                 (nextLayout != 0 && unchecked(now - nextLayout) >= 0))
             {
-                nextLayout = 0;
-                var list = flat ? new List<Rectangle> { new Rectangle(Point.Empty, bar.Size) } : StableLayout();
+                bool reuse = lensChanged && !dirty && !changed && boxes.Count > 0 && refresh != 0;
+                if (!reuse)
+                    nextLayout = 0;
+                var list = reuse  ? boxes
+                           : flat ? new List<Rectangle> { new Rectangle(Point.Empty, bar.Size) }
+                                  : StableLayout();
                 if (list.Count == 0)
                 {
                     // With no usable geometry, let Windows draw its bar until UIA returns.
@@ -450,47 +526,16 @@ partial class Glass : ApplicationContext
                     timer.Interval = 750;
                     return;
                 }
-                refresh = unchecked(now + 10000);
-                if (dirty || changed || !boxes.SequenceEqual(list) || idle == null)
+                if (!reuse)
+                    refresh = unchecked(now + 10000);
+                if (lensChanged || dirty || changed || !boxes.SequenceEqual(list) || idle == null)
                 {
                     boxes = list;
-                    var next = flat ? new Bitmap(bar.Width, bar.Height, PixelFormat.Format32bppPArgb)
-                                    : Optics.Make(bar.Size, boxes, (prefs.Glow && !savingPower));
-                    if (refracting)
-                    {
-                        using (var g = Graphics.FromImage(next)) using (
-                            var ink = new SolidBrush(Color.FromArgb(83, 8, 19, 37))) foreach (var box in boxes)
-                        {
-                            var inner = Rectangle.Inflate(box, -2, -2);
-                            using (var cut = new GraphicsPath())
-                            {
-                                int d = inner.Height;
-                                cut.AddArc(inner.X, inner.Y, d, d, 90, 180);
-                                cut.AddArc(inner.Right - d, inner.Y, d, d, 270, 180);
-                                cut.CloseFigure();
-                                g.SmoothingMode = SmoothingMode.AntiAlias;
-                                g.FillPath(ink, cut);
-                            }
-                        }
-                    }
-                    if ((active.Accent >> 24) != 0)
-                        using (var g = Graphics.FromImage(next)) using (
-                            var tint = new SolidBrush(Color.FromArgb(active.Accent)))
-                        {
-                            if (flat)
-                                g.FillRectangle(tint, boxes[0]);
-                            else
-                                foreach (var box in boxes)
-                                    using (var mask = new GraphicsPath())
-                                    {
-                                        int h = box.Height;
-                                        mask.AddArc(box.Left, box.Top, h, h, 90, 180);
-                                        mask.AddArc(box.Right - h, box.Top, h, h, 270, 180);
-                                        mask.CloseFigure();
-                                        g.SmoothingMode = SmoothingMode.AntiAlias;
-                                        g.FillPath(tint, mask);
-                                    }
-                        }
+                    if (clearRim != null)
+                        clearRim.Dispose();
+                    clearRim = flat ? new Bitmap(bar.Width, bar.Height, PixelFormat.Format32bppPArgb)
+                                    : Optics.Make(bar.Size, boxes, prefs.Glow && !savingPower);
+                    var next = Tinted();
                     optics.Hide();
                     if (refracting && !optics.Configure(bar, boxes, task, lens.Handle))
                         refracting = false;
@@ -502,7 +547,7 @@ partial class Glass : ApplicationContext
                     Array.Clear(speed, 0, speed.Length);
                     for (int j = 0; j < frost.Length; j++)
                     {
-                        if (refracting || j >= boxes.Count || active.Material() == Finish.Clear)
+                        if (refracting || j >= boxes.Count || ClearBackground)
                             frost[j].Hide();
                         else
                             frost[j].Frost(j, boxes[j].Size);
@@ -517,14 +562,14 @@ partial class Glass : ApplicationContext
                               GetWindow(tray, 2) != lens.Handle;
             if (shellMoved)
                 shellPlacementDue = unchecked(now + 350);
-            bool place = !visible || lastPlaced != fg || shellMoved ||
-                         (active.Material() != Finish.Clear &&
-                          GetWindow(lens.Handle, 2) != (refracting ? optics.Handle : frost[0].Handle));
+            bool place =
+                !visible || lastPlaced != fg || shellMoved ||
+                (!ClearBackground && GetWindow(lens.Handle, 2) != (refracting ? optics.Handle : frost[0].Handle));
             if (place)
             {
                 lens.Place(tray, bar);
                 lastPlaced = fg;
-                for (int j = 0; !refracting && j < boxes.Count && active.Material() != Finish.Clear; j++)
+                for (int j = 0; !refracting && j < boxes.Count && !ClearBackground; j++)
                 {
                     Rectangle b = boxes[j];
                     b.Offset(bar.Location);
@@ -534,7 +579,9 @@ partial class Glass : ApplicationContext
             }
             if (refracting)
             {
-                interval = 50;
+                if (moving)
+                    optics.Wake();
+                interval = optics.Interval;
                 if (!optics.Update(lens.Handle, bar, now, place))
                 {
                     dirty = true;
@@ -547,7 +594,7 @@ partial class Glass : ApplicationContext
             {
                 p.Offset(-bar.X, -bar.Y);
                 hit = boxes.FindIndex(b => b.Contains(p));
-                interval = 20;
+                interval = Math.Min(interval, 20);
             }
             double dt = Math.Min(.035, watch.Elapsed.TotalSeconds);
             watch.Restart();
@@ -559,7 +606,7 @@ partial class Glass : ApplicationContext
             {
                 double old = power[i];
                 if (Optics.Step(ref power[i], ref speed[i], hit == i ? 1 : 0, dt))
-                    interval = 16;
+                    interval = 15;
                 draw |= old != power[i];
             }
             if (draw)
@@ -583,6 +630,58 @@ partial class Glass : ApplicationContext
         {
             insideTick = false;
         }
+    }
+    internal static Color GlassTint(int accent, int percent)
+    {
+        Color chosen = Color.FromArgb(accent);
+        // Keep a profile's chosen hue. Tint is the sole opacity for Liquid Glass.
+        return Color.FromArgb((percent * 255 + 50) / 100, chosen.A == 0 ? Color.FromArgb(15, 27, 42) : chosen);
+    }
+    Bitmap Tinted()
+    {
+        var next = clearRim.Clone(new Rectangle(Point.Empty, clearRim.Size), clearRim.PixelFormat);
+        var color = flat ? Color.FromArgb(active.Accent) : GlassTint(active.Accent, prefs.Tint);
+        if (color.A == 0)
+            return next;
+        using (var g = Graphics.FromImage(next)) using (var tint = new SolidBrush(color))
+        {
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            if (flat)
+                g.FillRectangle(tint, boxes[0]);
+            else
+                foreach (var box in boxes)
+                    using (var mask = new GraphicsPath())
+                    {
+                        var b = Rectangle.Inflate(box, -1, -1);
+                        int h = b.Height;
+                        mask.AddArc(b.Left, b.Top, h, h, 90, 180);
+                        mask.AddArc(b.Right - h, b.Top, h, h, 270, 180);
+                        mask.CloseFigure();
+                        g.FillPath(tint, mask);
+                    }
+        }
+        return next;
+    }
+    void PreviewTint(int value)
+    {
+        bool crossedZero = (prefs.Tint == 0) != (value == 0);
+        prefs.Tint = value;
+        if (!visible || flat || clearRim == null || active == null)
+            return;
+        if (crossedZero && !refracting)
+        {
+            for (int i = 0; i < boxes.Count; i++)
+                if (value == 0)
+                    frost[i].Hide();
+                else
+                    frost[i].Frost(i, boxes[i].Size);
+            if (value != 0)
+                lastPlaced = H.Zero;
+        }
+        var next = Tinted();
+        idle.Dispose();
+        idle = next;
+        lens.Paint(idle, bar.Location);
     }
     void Render()
     {
@@ -665,6 +764,8 @@ partial class Glass : ApplicationContext
         lens.Dispose();
         foreach (var f in frost)
             f.Dispose();
+        if (clearRim != null)
+            clearRim.Dispose();
         if (idle != null)
             idle.Dispose();
         base.ExitThreadCore();

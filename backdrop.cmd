@@ -4,4 +4,4 @@ for /f "usebackq tokens=*" %%a in (`"%ProgramFiles(x86)%\Microsoft Visual Studio
 if not defined VSROOT exit /b 1
 call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" >nul
 if errorlevel 1 exit /b 1
-cl /std:c++20 /EHsc /O2 /MT /LD /nologo Backdrop.cpp /link windowsapp.lib user32.lib /def:Backdrop.def /out:Backdrop.dll
+cl /std:c++20 /EHsc /O2 /MT /LD /nologo Backdrop.cpp /link windowsapp.lib user32.lib /def:Backdrop.def /out:GlassHost.dll

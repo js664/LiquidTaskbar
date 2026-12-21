@@ -4,7 +4,7 @@ Exit any other taskbar styling apps before starting Liquid Taskbar. For the thre
 
 Liquid Taskbar uses Windows XAML Diagnostics to load its background styling extension into Explorer. It does not replace system files. To restore the Windows appearance, quit Liquid Taskbar from the blue bubble in the notification area. The extension can remain loaded until sign-out. Sign out before updating or removing it if Windows reports a locked file.
 
-Effects and appearance lets you disable prismatic glow, hover highlights and live background refraction. Refraction uses Windows Magnification on a narrow strip when windows extend behind the taskbar.
+Open Effects and appearance to choose one rounded bar or separate groups, hide Widgets, and adjust glow, hover and live refraction. Glass tint at 0% removes the tint and idle frost. Reset returns to 12%. Refraction uses Windows Magnification to process one narrow taskbar strip in memory when a window extends behind it.
 
 In Automatic changes, use Keep current to disable a style override. Settings includes a battery saver switch that reduces effects while preserving the taskbar style.
 

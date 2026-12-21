@@ -1,6 +1,6 @@
 ﻿$ErrorActionPreference='Stop'
 Set-Location $PSScriptRoot
-if (!(Test-Path .\Backdrop.dll) -or (Get-Item .\Backdrop.cpp).LastWriteTimeUtc -gt (Get-Item .\Backdrop.dll).LastWriteTimeUtc) {
+if (!(Test-Path .\GlassHost.dll) -or (Get-Item .\Backdrop.cpp).LastWriteTimeUtc -gt (Get-Item .\GlassHost.dll).LastWriteTimeUtc) {
     & .\backdrop.cmd
     if ($LASTEXITCODE) {throw "Backdrop build failed"}
 }

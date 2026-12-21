@@ -1,8 +1,8 @@
 [Setup]
 AppId=js664.LiquidTaskbar
 AppName=Liquid Taskbar
-AppVersion=0.2.1
-VersionInfoVersion=0.2.1.0
+AppVersion=0.3.0
+VersionInfoVersion=0.3.0.0
 AppPublisher=js664
 AppPublisherURL=https://github.com/js664/LiquidTaskbar
 AppSupportURL=https://github.com/js664/LiquidTaskbar/issues
@@ -27,7 +27,7 @@ SolidCompression=yes
 Name: "startup"; Description: "Start Liquid Taskbar when I sign in"; Flags: unchecked
 [Files]
 Source: "LiquidTaskbar.exe"; DestDir: "{app}"; Flags: ignoreversion
-Source: "Backdrop.dll"; DestDir: "{app}"; Flags: ignoreversion; Check: InstallBackdrop
+Source: "GlassHost.dll"; DestDir: "{app}"; Flags: ignoreversion; Check: InstallBackdrop
 Source: "Frost.dll"; DestDir: "{app}"; Flags: ignoreversion
 Source: "LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "Glisse-LICENSE.txt"; DestDir: "{app}"; Flags: ignoreversion
@@ -45,8 +45,8 @@ function InstallBackdrop: Boolean;
 var
   Target: String;
 begin
-  Target := ExpandConstant('{app}\Backdrop.dll');
+  Target := ExpandConstant('{app}\GlassHost.dll');
   Result := True;
   if FileExists(Target) then
-    Result := CompareText(GetSHA256OfFile(Target), '{#GetSHA256OfFile("Backdrop.dll")}') <> 0;
+    Result := CompareText(GetSHA256OfFile(Target), '{#GetSHA256OfFile("GlassHost.dll")}') <> 0;
 end;

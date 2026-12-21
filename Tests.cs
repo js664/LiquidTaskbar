@@ -1,11 +1,11 @@
-﻿using System;
+using System;
 using System.Drawing;
 class Tests
 {
-    static void Check(bool valid)
+    static void Check(bool valid, [System.Runtime.CompilerServices.CallerLineNumber] int line = 0)
     {
         if (!valid)
-            throw new Exception("Test failed");
+            throw new Exception("Test failed at line "+line);
     }
     static void Main()
     {
@@ -34,6 +34,35 @@ class Tests
             Check(new Style { Mode = mode.ToString() }.Material() == mode);
         var size = new Size(1920, 48);
         var boxes = Glass.Groups(size, 298, 1623, 158, 1694);
+        Check(Glass.GlassTint(unchecked((int)0x80202934), 0).A == 0);
+        Check(Glass.GlassTint(0, 100).A == 255);
+        Check(prefs.Tint == Preferences.DefaultTint);
+        prefs.Tint = 400;
+        prefs.Validate();
+        Check(prefs.Tint == 100);
+        prefs.Tint = -1;
+        prefs.Validate();
+        Check(prefs.Tint == 0);
+        Check(Glass.Groups(size, 160, 1692, 158, 1694) [0].Contains(160, 24));
+        Check(!prefs.SingleBar && !prefs.HideWidgets);
+        var single = Glass.SingleGroup(size);
+        Check(single.Count == 1 && single[0] == new Rectangle(3, 3, 1914, 42));
+        Check(Refraction.Bend(0, 10, 8) > Refraction.Bend(.5, 10, 8) && Refraction.Bend(1, 10, 8) == 0);
+        foreach (var groups in new[] { boxes, single })
+        {
+            var map = Refraction.Map(size, groups);
+            Check(map[0] == 0);
+            foreach (var box in groups)
+            {
+                int middle = box.Left + box.Width / 2;
+                Check(map[(box.Top + 1) * size.Width + middle] / size.Width > box.Top + 1);
+                Check(map[24 * size.Width + box.Left + 1] % size.Width > box.Left + 1);
+                Check(map[(box.Bottom - 2) * size.Width + middle] / size.Width < box.Bottom - 2);
+                Check(map[24 * size.Width + middle] == 24 * size.Width + middle);
+            }
+            foreach (var k in map)
+                Check(k == 0 || (k >= size.Width && k < map.Length - size.Width));
+        }
         var area = new Rectangle(0, 1032, 1920, 48);
         var empty = new System.Collections.Generic.List<Rectangle>();
         Check(Glass.ChooseLayout(area, empty, area, boxes) == boxes);
@@ -49,7 +78,8 @@ class Tests
             foreach (var b in boxes)
             {
                 Check(image.GetPixel(b.X, b.Y).A == 0);
-                Check(image.GetPixel(b.X + b.Width / 2, 24).A > 0);
+                Check(image.GetPixel(b.X + b.Width / 2, 24).A <= 2);
+                Check(image.GetPixel(b.X + b.Width / 2, b.Y).A > 0);
             }
         }
         foreach (int dpi in new[] { 1, 2, 3 })
@@ -76,6 +106,6 @@ class Tests
             }
             Check(x == target && v == 0);
         }
-        Console.WriteLine("Passed layout recovery, profiles, rules, DPI, mask and spring tests.");
+        Console.WriteLine("Passed Glisse lens maps, layouts, recovery, profiles, rules, DPI, mask and spring tests.");
     }
 }

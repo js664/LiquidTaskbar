@@ -216,11 +216,12 @@ partial class Glass
                            : dark ? PaintColor(19, 255, 255, 255)
                                   : PaintColor(255, 255, 255, 255);
             AutomationProperties.SetName(b, name);
-            b.Click += (s, e) => BeginInvoke((Action)(() =>
-                                                      {
-                                                          if (!IsDisposed)
-                                                              Try(click);
-                                                      }));
+            if (click != null)
+                b.Click += (s, e) => BeginInvoke((Action)(() =>
+                                                          {
+                                                              if (!IsDisposed)
+                                                                  Try(click);
+                                                          }));
             return b;
         }
         void Try(Action action)
@@ -415,6 +416,21 @@ partial class Glass
             Page(global ? "Effects and appearance" : "Accent and border", here, parent);
             if (global)
             {
+                TintSlider();
+                Section("Liquid Glass layout");
+                Toggle("One rounded bar", app.prefs.SingleBar,
+                       v =>
+                       {
+                           app.prefs.SingleBar = v;
+                           app.Save();
+                       });
+                Toggle("Hide Widgets button", app.prefs.HideWidgets,
+                       v =>
+                       {
+                           app.prefs.HideWidgets = v;
+                           app.Save();
+                       });
+                Note("Widgets follows your Windows setting when this is off.");
                 Section("Liquid Glass effects");
                 Toggle("Hover highlights", app.prefs.Hover,
                        v =>
@@ -454,7 +470,8 @@ partial class Glass
         {
 
             Page("Accent color", () => ColorPage(st, parent), parent);
-            var input = new ColorPicker { IsAlphaEnabled = st.Material() != Finish.Opaque,
+            var input = new ColorPicker { IsAlphaEnabled =
+                                              st.Material() != Finish.Opaque && st.Material() != Finish.LiquidGlass,
                                           IsMoreButtonVisible = true,
                                           IsColorChannelTextInputVisible = false,
                                           IsHexInputVisible = true,
@@ -462,14 +479,17 @@ partial class Glass
                                           Color = Color.FromArgb((byte)(st.Accent >> 24), (byte)(st.Accent >> 16),
                                                                  (byte)(st.Accent >> 8), (byte)st.Accent),
                                           HorizontalAlignment = HorizontalAlignment.Center };
-            if (st.Material() != Finish.Opaque)
+            if (st.Material() == Finish.LiquidGlass)
+                Note("Glass tint controls opacity across all Liquid Glass profiles.");
+            else if (st.Material() != Finish.Opaque)
                 Note("Move the opacity slider right to make the tint visible.");
 
             body.Children.Add(Clicker("Apply color", Line("\uE73E", "Apply color"),
                                       () =>
                                       {
                                           var c = input.Color;
-                                          st.Accent = (c.A << 24) | (c.R << 16) | (c.G << 8) | c.B;
+                                          st.Accent = ((st.Material() == Finish.LiquidGlass ? 255 : c.A) << 24) |
+                                                      (c.R << 16) | (c.G << 8) | c.B;
                                           app.Save();
                                           parent();
                                       }));
@@ -528,9 +548,127 @@ partial class Glass
             foreach (var m in modes.Skip(2))
                 Choice(st, m);
         }
+        // A native Slider handles keyboard, touch and accessibility. Like Glisse,
+        // render a second, magnified track behind a spring-loaded glass thumb.
+        void TintSlider()
+        {
+            var value = TextLine("", 14, true);
+            var reset = Clicker("Reset tint to default", Line("\uE777", "Reset", 13), null, true);
+            var line = Pair(value, reset);
+            line.Margin = new Thickness(10, 0, 0, 0);
+            body.Children.Add(line);
+            var bed = new Grid { Height = 42, Margin = new Thickness(8, 0, 8, 2) };
+            var range = new Slider { Minimum = 0,
+                                     Maximum = 100,
+                                     StepFrequency = 1,
+                                     Value = app.prefs.Tint,
+                                     SmallChange = 1,
+                                     LargeChange = 10,
+                                     Opacity = 0,
+                                     IsThumbToolTipEnabled = false,
+                                     VerticalAlignment = VerticalAlignment.Stretch };
+            AutomationProperties.SetName(range, "Glass tint percent");
+            var baseColor = dark ? PaintColor(255, 87, 94, 105) : PaintColor(255, 192, 201, 211);
+            var blue = dark ? PaintColor(255, 98, 204, 255) : PaintColor(255, 0, 111, 205);
+            var rail = new Border { Height = 7, CornerRadius = new CornerRadius(4),
+                                    Margin = new Thickness(19, 0, 19, 0), Background = baseColor };
+            var fill = new Border { Height = 7, CornerRadius = new CornerRadius(4), Margin = new Thickness(19, 0, 0, 0),
+                                    HorizontalAlignment = HorizontalAlignment.Left, Background = blue };
+            var glass = new LinearGradientBrush { StartPoint = new Windows.Foundation.Point(.25, 0),
+                                                  EndPoint = new Windows.Foundation.Point(.72, 1) };
+            glass.GradientStops.Add(new GradientStop { Offset = 0, Color = Color.FromArgb(205, 241, 253, 255) });
+            glass.GradientStops.Add(new GradientStop { Offset = .42, Color = Color.FromArgb(40, 130, 220, 255) });
+            glass.GradientStops.Add(new GradientStop { Offset = .7, Color = Color.FromArgb(35, 47, 114, 186) });
+            glass.GradientStops.Add(new GradientStop { Offset = 1, Color = Color.FromArgb(160, 206, 244, 255) });
+            var transform = new CompositeTransform();
+            var thumb =
+                new Grid { Width = 38, Height = 25, HorizontalAlignment = HorizontalAlignment.Left,
+                           RenderTransform = transform, RenderTransformOrigin = new Windows.Foundation.Point(.5, .5) };
+            var magnified =
+                new Grid { Width = 34, Height = 11, CornerRadius = new CornerRadius(6), Background = baseColor };
+            var ink = new Border { Width = 17, CornerRadius = new CornerRadius(6, 0, 0, 6), Background = blue,
+                                   HorizontalAlignment = HorizontalAlignment.Left };
+            magnified.Children.Add(ink);
+            thumb.Children.Add(magnified);
+            thumb.Children.Add(
+                new Border { Background = glass, CornerRadius = new CornerRadius(16),
+                             BorderThickness = new Thickness(1.3),
+                             BorderBrush = dark ? PaintColor(235, 231, 249, 255) : PaintColor(220, 72, 131, 187) });
+            var focus = new Border { BorderBrush = blue, CornerRadius = new CornerRadius(9),
+                                     BorderThickness = new Thickness(2), Opacity = 0 };
+            bed.Children.Add(rail);
+            bed.Children.Add(fill);
+            bed.Children.Add(thumb);
+            bed.Children.Add(focus);
+            bed.Children.Add(range);
+            double lift = 0, speed = 0, target = 0;
+            var spring = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+            spring.Tick += (s, e) =>
+            {
+                if (!Optics.Step(ref lift, ref speed, target, .016))
+                    spring.Stop();
+                transform.ScaleX = 1 + .09 * lift;
+                transform.ScaleY = 1 + .24 * lift;
+                transform.TranslateY = -2 * lift;
+            };
+            Action update = () =>
+            {
+                double t = range.Value / 100.0;
+                transform.TranslateX = fill.Width = Math.Max(0, bed.ActualWidth - 38) * t;
+                ink.Width = Math.Min(17, fill.Width * 1.08);
+                value.Text = "Glass tint   " + (int)range.Value + "%";
+            };
+            var commit = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) };
+            Action flush = () =>
+            {
+                if (commit.IsEnabled)
+                {
+                    commit.Stop();
+                    app.Persist();
+                }
+            };
+            commit.Tick += (s, e) => flush();
+            range.ValueChanged += (s, e) =>
+            {
+                update();
+                app.PreviewTint((int)range.Value);
+                commit.Stop();
+                commit.Start();
+            };
+            reset.Click += (s, e) =>
+            {
+                range.Value = Preferences.DefaultTint;
+                flush();
+            };
+            range.GotFocus += (s, e) => focus.Opacity = range.FocusState == FocusState.Keyboard ? 1 : 0;
+            range.LostFocus += (s, e) =>
+            {
+                focus.Opacity = 0;
+                flush();
+            };
+            range.PointerEntered += (s, e) =>
+            {
+                target = 1;
+                spring.Start();
+            };
+            range.PointerExited += (s, e) =>
+            {
+                target = 0;
+                spring.Start();
+            };
+            bed.Unloaded += (s, e) =>
+            {
+                spring.Stop();
+                flush();
+            };
+            bed.SizeChanged += (s, e) => update();
+            update();
+            body.Children.Add(bed);
+        }
         void Settings()
         {
             Page("Settings", Settings, Home);
+            TintSlider();
             Toggle("Start at sign-in", File.Exists(startup),
                    v =>
                    {

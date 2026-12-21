@@ -13,7 +13,7 @@ using H = System.IntPtr;
 
 partial class Glass
 {
-    [DllImport("Backdrop.dll")]
+    [DllImport("GlassHost.dll")]
     static extern int ConnectTaskbar();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)]
     static extern bool SetProp(H window, string key, H data);
@@ -23,7 +23,8 @@ partial class Glass
     static extern H RemoveProp(H window, string key);
     [DllImport("dwmapi.dll")]
     static extern int DwmSetWindowAttribute(H h, int attr, ref int value, int size);
-    const string Owner = "LiquidTaskbar.Control.01";
+    const string PreviewOwner = "LiquidTaskbar.Previews.05";
+    const string Owner = "LiquidTaskbar.Control.05";
     H connected, profileForeground;
     string config
     {
@@ -40,6 +41,14 @@ partial class Glass
     JavaScriptSerializer json = new JavaScriptSerializer();
     void Save()
     {
+        Persist();
+        dirty = true;
+        stateDue = 0;
+        refresh = 0;
+        Tick();
+    }
+    void Persist()
+    {
         try
         {
             string tmp = config + ".tmp";
@@ -53,10 +62,6 @@ partial class Glass
         {
             MessageBox.Show(e.Message, "Could not save settings");
         }
-        dirty = true;
-        stateDue = 0;
-        refresh = 0;
-        Tick();
     }
     void Read()
     {
@@ -78,6 +83,8 @@ partial class Glass
     {
         if (connected != H.Zero && GetProp(connected, Owner) == lens.Handle)
             RemoveProp(connected, Owner);
+        if (connected != H.Zero && GetProp(connected, PreviewOwner) == lens.Handle)
+            RemoveProp(connected, PreviewOwner);
         connected = H.Zero;
     }
     bool SelectStyle(H task, H fg)
@@ -87,10 +94,12 @@ partial class Glass
         {
             Detach();
             connected = task;
+            SetProp(lens.Handle, "LT.Previews", (H)1);
+            SetProp(task, PreviewOwner, lens.Handle);
             connectionDue = 0;
             dirty = true;
         }
-        if (GetProp(task, "LiquidTaskbar.Attached.01") == H.Zero &&
+        if (GetProp(task, "LiquidTaskbar.Attached.05") == H.Zero &&
             (connectionDue == 0 || unchecked(now - connectionDue) >= 0))
         {
             if (connectionDue != 0)
@@ -143,7 +152,11 @@ partial class Glass
             if (mode == Finish.Opaque)
                 accent |= unchecked((int)0xff000000);
             SetProp(lens.Handle, "LT.Color", (H)accent);
-            SetProp(lens.Handle, "LT.Style", (H)((int)mode + (active.Border ? 0 : 256)));
+            int flags = (int)mode | (active.Border ? 0 : 256);
+            if (mode == Finish.LiquidGlass && prefs.HideWidgets)
+                flags |= 512;
+            SetProp(lens.Handle, "LT.Style", (H)flags);
+            nextLayout = unchecked(now + 400);
             if (mode == Finish.Normal)
                 RemoveProp(task, Owner);
             else

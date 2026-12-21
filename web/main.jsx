@@ -211,7 +211,7 @@ function Hero({ scene, setScene }) {
       <div className="headline">
         <h1 className="ts-title">Liquid Taskbar</h1>
         <div className="lead">
-          <p>Turn your Windows 11 taskbar into three floating glass groups.</p>
+          <p>Choose floating glass groups or one rounded bar for Windows 11.</p>
           <Get light />
         </div>
       </div>
@@ -352,7 +352,7 @@ function Install() {
     <section className="wrap split install" id="install">
       <div>
         <h2>Get it running.</h2>
-        <p>Windows 11 x64 · Preview 0.2.1</p>
+        <p>Windows 11 x64 · Preview 0.3.0</p>
         <Get light />
         <a className="textlink" href={repo + "/releases/latest"}>
           Release notes and checksums <ArrowUpRight size={16} />
@@ -385,6 +385,10 @@ function Install() {
 }
 const faq = [
   [
+    "Why does glass disappear when I open an app?",
+    "Open Automatic changes and check App visible and App maximized. Choose Keep current to use your default style in both cases.",
+  ],
+  [
     "What bends behind the glass?",
     "When a window extends under the taskbar, the app uses Windows Magnification to bend a narrow strip of its live content. The buttons stay sharp. The web lens exaggerates the effect so you can see it. Turn off refraction under Effects and appearance for lower memory use.",
   ],
@@ -402,11 +406,11 @@ const faq = [
   ],
   [
     "What runs in Explorer?",
-    "Windows XAML Diagnostics loads Backdrop.dll to style the taskbar background and border. The app uses Windows Composition for the glass. It does not replace Windows files.",
+    "Windows XAML Diagnostics loads GlassHost.dll to style the taskbar and keep preview titles readable. The app uses Windows Composition for the glass. It does not replace Windows files.",
   ],
   [
     "How do I restore my taskbar?",
-    "Choose Pause effects or Exit Liquid Taskbar. To remove the app, quit it, then use Settings → Apps → Installed apps. If Windows reports a locked helper, disable start at sign-in, sign out and back in, then uninstall.",
+    "Choose Pause or Quit in Quick Options. To remove the app, quit it, then use Settings → Apps → Installed apps. If Windows reports a locked helper, disable start at sign-in, sign out and back in, then uninstall.",
   ],
   [
     "Is it free?",
@@ -481,8 +485,8 @@ function App() {
               glass sits behind the taskbar buttons.
             </p>
             <p>
-              Choose Windows Default or Liquid Glass. Open Effects and appearance to control
-              glow, hover highlights and live refraction.
+              Open Effects and appearance to use one rounded bar, hide Widgets,
+              or adjust the glass tint all the way down to zero.
             </p>
             <a className="textlink" href={repo + "#window-rules"}>
               See a rule example <ArrowUpRight size={16} />

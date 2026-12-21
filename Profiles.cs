@@ -52,6 +52,9 @@ public class Preferences
                  Start = Optional("Normal"), Search = Optional("Normal"), Overview = Optional("Normal"),
                  Battery = Optional("Opaque");
     public bool ReduceOnBattery = true;
+    public const int DefaultTint = 12;
+    public int Tint = DefaultTint;
+    public bool SingleBar, HideWidgets;
     public bool Hover = true, Refraction = true, Glow = true;
     public List<Rule> Rules = new List<Rule>();
     public static Style Optional(string name)
@@ -66,6 +69,7 @@ public class Preferences
     {
         if (All().Any(x => x == null) || Rules == null || Rules.Any(r => r == null || r.Active == null))
             throw new FormatException("Incomplete profile");
+        Tint = Math.Max(0, Math.Min(100, Tint));
         Desktop.Enabled = true;
     }
 }

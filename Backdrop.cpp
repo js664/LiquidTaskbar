@@ -1,23 +1,24 @@
-// Windows XAML Diagnostics visual-tree extension. Only the taskbar background
-// and its stroke are styled. Keep the system brushes for Normal and shutdown.
-#include <windows.h>
+// Windows XAML Diagnostics visual-tree extension. Limit changes to the taskbar frame.
+// Protect thumbnail titles with a separate background. Keep the system brushes for Normal and shutdown.
 #include <shobjidl.h>
+#include <windows.h>
 #include <xamlom.h>
 #undef GetCurrentTime
+#include <atomic>
+#include <memory>
+#include <string_view>
 #include <winrt/Windows.Foundation.h>
-#include <winrt/Windows.UI.Xaml.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
 #include <winrt/Windows.UI.Xaml.Shapes.h>
-#include <string_view>
-#include <memory>
-#include <atomic>
+#include <winrt/Windows.UI.Xaml.h>
 using namespace winrt;
 namespace X = winrt::Windows::UI::Xaml;
 namespace M = X::Media;
 using Shape = X::Shapes::Shape;
-constexpr GUID extension = {0x11af22ab, 0xe852, 0x405e, {0x98, 0xcd, 0xe6, 0x73, 0x8c, 0x5c, 0x99, 0x3f}};
-constexpr auto control = L"LiquidTaskbar.Control.01";
-constexpr auto attached = L"LiquidTaskbar.Attached.01";
+constexpr GUID extension = {0x11af22ae, 0xe852, 0x405e, {0x98, 0xcd, 0xe6, 0x73, 0x8c, 0x5c, 0x99, 0x3f}};
+constexpr auto control = L"LiquidTaskbar.Control.05";
+constexpr auto previews = L"LiquidTaskbar.Previews.05";
+constexpr auto attached = L"LiquidTaskbar.Attached.05";
 static HMODULE module;
 BOOL WINAPI DllMain(HMODULE h, DWORD reason, LPVOID)
 {
@@ -29,10 +30,12 @@ struct Surface
 {
     weak_ref<Shape> shape;
     M::Brush original{nullptr};
+    M::SolidColorBrush panel{nullptr};
     double opacity;
-    bool border;
+    bool border, preview;
     unsigned previous = 0, color = 0;
-    Surface(Shape const &item, bool line) : shape(item), original(item.Fill()), opacity(item.Opacity()), border(line)
+    Surface(Shape const &item, bool line, bool hover)
+        : shape(item), original(item.Fill()), opacity(item.Opacity()), border(line), preview(hover)
     {
     }
     bool update()
@@ -41,6 +44,33 @@ struct Surface
         if (!item)
             return false;
         HWND task = FindWindowW(L"Shell_TrayWnd", nullptr);
+        if (preview)
+        {
+            // Keep this independent of the active finish. A visible-window
+            // override often restores Windows Default just as thumbnails appear.
+            auto host = (HWND)GetPropW(task, previews);
+            if (IsWindow(host) && GetPropW(host, L"LT.Previews"))
+            {
+                BYTE shade = item.ActualTheme() == X::ElementTheme::Light ? 245 : 35;
+                if (!panel || panel.Color().R != shade)
+                    panel = M::SolidColorBrush(Windows::UI::Color{255, shade, shade, shade});
+                // Explorer can recycle the same popup and reassign its brush.
+                if (item.Fill() != panel)
+                    item.Fill(panel);
+                if (item.Opacity() != 1.)
+                    item.Opacity(1.);
+            }
+            else if (panel)
+            {
+                if (item.Fill() == panel)
+                {
+                    item.Fill(original);
+                    item.Opacity(opacity);
+                }
+                panel = nullptr;
+            }
+            return true;
+        }
         HWND owner = (HWND)GetPropW(task, control);
         unsigned flags = 0, tint = 0;
         if (IsWindow(owner))
@@ -89,30 +119,84 @@ struct Watcher : implements<Watcher, IVisualTreeServiceCallback2>
     explicit Watcher(com_ptr<IXamlDiagnostics> d) : diagnostics(d)
     {
     }
+    static bool isPreview(X::DependencyObject node)
+    {
+        for (int i = 0; i < 18 && node; ++i, node = M::VisualTreeHelper::GetParent(node))
+        {
+            if (auto el = node.try_as<X::FrameworkElement>())
+            {
+                auto name = el.Name();
+                if (name == L"HoverFlyoutBackgroundControl" || name == L"HoverFlyoutBackground")
+                    return true;
+            }
+            if (get_class_name(node) == L"Taskbar.TaskbarFrame")
+                break;
+        }
+        return false;
+    }
+    static bool inFrame(X::DependencyObject node)
+    {
+        // FlyoutFrame also contains a TaskbarBackground with identical shape names.
+        for (int i = 0; i < 24 && node; ++i, node = M::VisualTreeHelper::GetParent(node))
+        {
+            auto type = get_class_name(node);
+            if (type == L"Taskbar.FlyoutFrame")
+                return false;
+            if (type == L"Taskbar.TaskbarFrame")
+                return true;
+        }
+        return false;
+    }
+    static void watchWidgets(X::UIElement const &item)
+    {
+        static thread_local weak_ref<X::UIElement> current;
+        if (current.get() == item || !inFrame(item))
+            return;
+        current = item;
+        X::DispatcherTimer timer;
+        timer.Interval(std::chrono::milliseconds(160));
+        timer.Tick([weak = make_weak(item), hidden = false](auto const &sender, auto const &) mutable noexcept {
+            try
+            {
+                auto button = weak.get();
+                if (!button)
+                {
+                    sender.template as<X::DispatcherTimer>().Stop();
+                    return;
+                }
+                auto owner = (HWND)GetPropW(FindWindowW(L"Shell_TrayWnd", nullptr), control);
+                bool hide = IsWindow(owner) && ((UINT_PTR)GetPropW(owner, L"LT.Style") & 512u);
+                if (hide && button.Visibility() == X::Visibility::Visible)
+                {
+                    button.Visibility(X::Visibility::Collapsed);
+                    hidden = true;
+                }
+                else if (!hide && hidden)
+                {
+                    button.ClearValue(X::UIElement::VisibilityProperty());
+                    hidden = false;
+                }
+            }
+            catch (...)
+            {
+            }
+        });
+        timer.Start();
+    }
     static void bind(Shape const &item)
     {
         auto name = item.Name();
         if (name != L"BackgroundFill" && name != L"BackgroundStroke")
             return;
-        X::DependencyObject parent = item;
-        bool taskbar = false;
-        for (int i = 0; i < 12 && parent; i++)
-        {
-            if (std::wstring_view(get_class_name(parent)).starts_with(L"Taskbar."))
-            {
-                taskbar = true;
-                break;
-            }
-            parent = M::VisualTreeHelper::GetParent(parent);
-        }
-        if (!taskbar)
+        bool preview = isPreview(item);
+        if (preview ? name != L"BackgroundFill" : !inFrame(item))
             return;
-        static thread_local weak_ref<Shape> fill, stroke;
-        auto &current = name == L"BackgroundFill" ? fill : stroke;
+        static thread_local weak_ref<Shape> fill, stroke, flyout;
+        auto &current = preview ? flyout : name == L"BackgroundFill" ? fill : stroke;
         if (current.get() == item)
             return;
         current = item;
-        auto surface = std::make_shared<Surface>(item, name == L"BackgroundStroke");
+        auto surface = std::make_shared<Surface>(item, name == L"BackgroundStroke", preview);
         X::DispatcherTimer timer;
         timer.Interval(std::chrono::milliseconds(125));
         timer.Tick([surface](auto const &sender, auto const &) noexcept {
@@ -126,7 +210,7 @@ struct Watcher : implements<Watcher, IVisualTreeServiceCallback2>
             }
         });
         timer.Start();
-        if (!surface->border)
+        if (!surface->border && !preview)
             SetPropW(FindWindowW(L"Shell_TrayWnd", nullptr), attached, (HANDLE)1);
         surface->update();
     }
@@ -134,6 +218,8 @@ struct Watcher : implements<Watcher, IVisualTreeServiceCallback2>
     {
         if (!node || depth > 16)
             return;
+        if (get_class_name(node) == L"Taskbar.AugmentedEntryPointButton")
+            watchWidgets(node.as<X::UIElement>());
         if (auto item = node.try_as<Shape>())
             bind(item);
         auto count = M::VisualTreeHelper::GetChildrenCount(node);
@@ -149,18 +235,21 @@ struct Watcher : implements<Watcher, IVisualTreeServiceCallback2>
     {
         if (mutation != Add)
             return S_OK;
-        if (GetPropW(FindWindowW(L"Shell_TrayWnd", nullptr), attached) &&
+        bool widget = element.Type && std::wstring_view(element.Type) == L"Taskbar.AugmentedEntryPointButton";
+        if (!widget && GetPropW(FindWindowW(L"Shell_TrayWnd", nullptr), attached) &&
             (!element.Type || !std::wstring_view(element.Type).ends_with(L"Rectangle")))
             return S_OK;
         try
         {
             static thread_local bool scanned = false;
             bool rectangle = element.Type && std::wstring_view(element.Type).ends_with(L"Rectangle");
-            if (scanned && !rectangle)
+            if (scanned && !rectangle && !widget)
                 return S_OK;
             Windows::Foundation::IInspectable instance{nullptr};
             check_hresult(diagnostics->GetIInspectableFromHandle(
                 element.Handle, reinterpret_cast<::IInspectable **>(put_abi(instance))));
+            if (widget)
+                watchWidgets(instance.as<X::UIElement>());
             if (rectangle)
                 if (auto shape = instance.try_as<Shape>())
                     bind(shape);
