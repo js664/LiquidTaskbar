@@ -25,6 +25,7 @@ import {
 import "./style.css";
 import "./display.css";
 import "./flow.css";
+import Desktop from "./Desktop.jsx";
 import Arrow from "./Arrow.jsx";
 import "./motion.css";
 import Current from "./Current.jsx";
@@ -119,6 +120,23 @@ function Pill({ children, type }) {
     <Surface type={"pill " + type}>{children}</Surface>
   );
 }
+function Clock() {
+  const [date, setDate] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setDate(new Date()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+  return (
+    <span>
+      {date.toLocaleTimeString([], {
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      })}
+      <small>{date.toLocaleDateString("en-GB")}</small>
+    </span>
+  );
+}
 function System() {
   return (
     <Pill type="system">
@@ -126,9 +144,7 @@ function System() {
       <Wifi />
       <Volume2 />
       <BatteryFull />
-      <span>
-        10:24<small>21/06/2026</small>
-      </span>
+      <Clock />
     </Pill>
   );
 }
@@ -181,22 +197,6 @@ function Bar({ animated = false, mode = 5, single = false }) {
       <Material.Provider value={animated ? "animated" : mode !== 5 || single}>
         {single ? <Surface type="continuous">{row}</Surface> : row}
       </Material.Provider>
-    </div>
-  );
-}
-function Scene({ scene, refract = false }) {
-  return (
-    <div className="land" aria-hidden="true">
-      {scenes.map(([name, id], i) => (
-        <img
-          key={id}
-          src={"./" + id + ".webp"}
-          alt=""
-          fetchPriority="low"
-          data-glisse-backdrop={refract && i === scene ? "" : undefined}
-          className={i === scene ? "current" : ""}
-        />
-      ))}
     </div>
   );
 }
@@ -310,7 +310,12 @@ function Demo() {
         <Choice scene={scene} setScene={setScene} />
       </div>
       <div className="stage" ref={stage} style={{ "--tint": tint / 100 }}>
-        <Scene scene={scene} refract={glass && visible} />
+        <Desktop
+          scenes={scenes}
+          scene={scene}
+          refract={glass && visible}
+          single={single}
+        />
         <Bar mode={mode} single={glass && single} />
       </div>
       <div className="deck">

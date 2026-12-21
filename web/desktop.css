@@ -1,0 +1,448 @@
+.demo .stage {
+  height: clamp(360px, min(34vw, 53svh), 650px);
+  align-items: end;
+  padding: 0 1.3vw clamp(10px, 1vw, 18px);
+  background: #142442;
+}
+.stage .bar {
+  z-index: 2;
+  user-select: none;
+}
+.desktop {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  color: white;
+  font:
+    400 clamp(11px, 1cqw, 17px) / 1.3 "Segoe UI",
+    sans-serif;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.desktop img {
+  display: block;
+  -webkit-user-drag: none;
+  pointer-events: none;
+}
+.wallpaper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.desktop svg {
+  width: 1.24em;
+  height: 1.24em;
+  flex: none;
+  stroke-width: 1.65;
+}
+.shortcuts {
+  position: absolute;
+  top: 3%;
+  left: 1%;
+  display: grid;
+  gap: 0.45em;
+}
+.shortcuts button {
+  display: grid;
+  justify-items: center;
+  gap: 0.35em;
+  padding: 0.6em 0.4em;
+  text-shadow:
+    0 1px 3px #000,
+    0 0 6px #000a;
+  width: 6em;
+  border-radius: 4px;
+}
+.shortcuts button:hover,
+.shortcuts button:focus-visible {
+  background: #ffffff2e;
+  box-shadow: inset 0 0 0 1px #fff5;
+}
+.glyph {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 1.3em;
+  height: 1.3em;
+  border-radius: 0.22em;
+  background: linear-gradient(155deg, #73edff, #0080f0 54%, #1741ad);
+  color: white;
+}
+.glyph svg {
+  width: 82%;
+  height: 82%;
+  stroke-width: 2;
+}
+.shortcuts .glyph {
+  font-size: 2.1em;
+  filter: drop-shadow(0 2px 2px #0005);
+}
+.glyph.g0 {
+  background: none;
+  color: #f69e14;
+}
+.glyph.g0 svg {
+  fill: #ffce48;
+  width: 106%;
+  height: 106%;
+}
+.glyph.g2 {
+  background: linear-gradient(#1b8dec 20%, #fff 21%, #c2edff);
+  color: #236996;
+  border: 1px solid #6be4ff;
+}
+.desk-window {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 42%;
+  height: 57%;
+  border-radius: 0.7em;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: #16181c;
+  box-shadow:
+    0 0 0 1px #0003,
+    0 12px 32px #0004,
+    0 2px 7px #0002;
+  touch-action: none;
+  cursor: grab;
+}
+.desk-window[data-dragging] {
+  cursor: grabbing;
+  will-change: transform;
+}
+.desk-window:focus-visible {
+  outline: 2px solid #77dfff;
+  outline-offset: 1px;
+}
+.desk-window.win1 {
+  background: #17191e;
+  color: #fff;
+  width: 34%;
+  height: 56%;
+}
+.desk-window.win2 {
+  width: 32%;
+  height: 51%;
+}
+.desk-window[data-max="true"] {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  transform: none !important;
+  cursor: default;
+}
+.caption,
+.address,
+.address span,
+.explorer aside span,
+.desk-tools,
+.desk-tools span {
+  display: flex;
+  align-items: center;
+}
+.caption {
+  height: 3em;
+  flex: none;
+  padding-left: 1em;
+  gap: 0.7em;
+  background: #ecf0f7;
+}
+.win1 .caption {
+  background: #1b1d21;
+}
+.caption > span:nth-child(2) {
+  flex: 1;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.caption button {
+  align-self: stretch;
+  width: 2.8em;
+  display: grid;
+  place-items: center;
+  margin-left: -0.7em;
+}
+.caption button svg {
+  width: 1em;
+  height: 1em;
+}
+.caption button:hover {
+  background: #80808033;
+}
+.caption button:last-child:hover {
+  background: #cb2435;
+  color: white;
+}
+.address {
+  padding: 0.52em 1em;
+  gap: 1em;
+  background: #f6f7fa;
+  border-bottom: 1px solid #e8e8ed;
+}
+.address span {
+  background: white;
+  border: 1px solid #e4e6ed;
+  border-radius: 0.38em;
+  gap: 0.45em;
+  flex: 1;
+  padding: 0.42em 0.8em;
+}
+.explorer {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+.explorer aside {
+  width: 26%;
+  padding: 0.9em 0.5em;
+  border-right: 1px solid #e1e2e4;
+}
+.explorer aside span {
+  gap: 0.65em;
+  padding: 0.54em 0.6em;
+  border-radius: 0.32em;
+}
+.explorer aside span:last-child {
+  background: #e2edfb;
+}
+.explorer svg,
+.address span svg:first-child {
+  color: #1474d3;
+}
+.files {
+  display: flex;
+  gap: 0.4em;
+  flex: 1;
+  min-width: 0;
+  padding: 1.2em 0.8em;
+  align-items: start;
+}
+.files button {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.94em;
+  padding: 0.6em 0.3em;
+  border-radius: 5px;
+}
+.files button:hover {
+  background: #e5f3ff;
+}
+.files img {
+  width: 100%;
+  aspect-ratio: 1.45;
+  object-fit: cover;
+  box-shadow:
+    0 0 0 2px white,
+    0 1px 5px #0008;
+  margin-bottom: 0.7em;
+}
+.statusline,
+.note-menu {
+  padding: 0.55em 1em;
+  border-top: 1px solid #eee;
+  font-size: 0.93em;
+}
+.photo {
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  object-fit: cover;
+}
+.note-menu {
+  background: #f9fafc;
+  border-bottom: 1px solid #eee;
+}
+.paper {
+  padding: 1em;
+  font:
+    1.2em/1.65 Consolas,
+    monospace;
+  color: #212536;
+}
+.paper svg {
+  margin-right: 0.5em;
+  vertical-align: middle;
+  color: #1572d4;
+}
+.desk-tools {
+  position: absolute;
+  top: 3%;
+  right: 1.6%;
+  gap: 0.55em;
+  pointer-events: none;
+}
+.desk-tools span,
+.desk-tools button {
+  border: 1px solid #fff5;
+  background: #0a1935cf;
+  height: 2.8em;
+  border-radius: 3em;
+  color: white;
+}
+.desk-tools span {
+  gap: 0.65em;
+  padding: 0 1em;
+}
+.desk-tools button {
+  width: 2.8em;
+  display: grid;
+  place-items: center;
+  pointer-events: auto;
+}
+.desk-tools button:hover {
+  background: #123cff;
+}
+.desktop:has([data-max="true"]) .desk-tools {
+  display: none;
+}
+@media (max-width: 1050px) {
+  .desk-window {
+    width: 46%;
+    height: 53%;
+  }
+  .desk-window.win1,
+  .desk-window.win2 {
+    width: 39%;
+  }
+  .explorer aside {
+    display: none;
+  }
+}
+@media (max-width: 760px) {
+  .demo .stage {
+    height: clamp(352px, 83vw, 420px);
+    padding-inline: 2vw;
+  }
+  .desktop {
+    font-size: 11px;
+  }
+  .desk-window:not([data-max="true"]) {
+    width: 65%;
+    height: 49%;
+  }
+  .desk-window.win1:not([data-max="true"]),
+  .desk-window.win2:not([data-max="true"]) {
+    width: 58%;
+    height: 48%;
+  }
+  .shortcuts {
+    left: 1%;
+    top: 13%;
+    font-size: 10px;
+  }
+  .shortcuts button {
+    width: 5.4em;
+  }
+  .shortcuts .glyph {
+    font-size: 1.85em;
+  }
+  .desk-tools {
+    top: 7px;
+    right: 7px;
+    font-size: 10px;
+  }
+  .desk-tools button {
+    width: 32px;
+    height: 32px;
+  }
+  .caption {
+    height: 3.3em;
+    padding-left: 0.6em;
+  }
+  .caption button {
+    width: 2.45em;
+  }
+  .address {
+    gap: 0.4em;
+    padding: 0.32em 0.5em;
+  }
+  .files {
+    gap: 0.15em;
+    padding: 0.5em;
+  }
+  .files button {
+    font-size: 10px;
+  }
+  .statusline {
+    display: none;
+  }
+  .paper {
+    font-size: 1em;
+    padding: 0.6em;
+  }
+}
+@media (max-width: 470px) {
+  .desk-window:not([data-max="true"]) {
+    width: 73%;
+  }
+}
+
+.shortcuts button {
+  position: relative;
+  touch-action: none;
+  transition: transform 0.28s cubic-bezier(0.16, 0.85, 0.3, 1);
+}
+.shortcuts button[data-dragging] {
+  z-index: 3;
+  transition: none;
+  cursor: grabbing;
+}
+.desk-window[data-max="true"] .caption {
+  padding-right: 1em;
+}
+@media (min-width: 761px) and (max-width: 950px) {
+  .desk-window:not([data-max="true"]) {
+    max-width: 44%;
+  }
+}
+@media (max-width: 360px) {
+  .demo .primary button {
+    font-size: 12px;
+    padding: 0 2px;
+  }
+  .shortcuts button {
+    width: 5em;
+    font-size: 9px;
+  }
+}
+
+.stage .pill {
+  text-shadow:
+    0 1px 3px #001133e6,
+    0 0 5px #07143170;
+}
+.stage :is(.system, .search, .gear) svg {
+  filter: drop-shadow(0 1px 1.5px #021335aa);
+}
+@media (min-width: 1051px) {
+  .win0:not([data-max="true"]) {
+    height: 63%;
+  }
+  .win1:not([data-max="true"]) {
+    height: 61%;
+  }
+  .explorer aside span {
+    padding-block: 0.4em;
+  }
+  .files {
+    padding-block: 0.85em;
+  }
+}
+@media (min-width: 761px) and (max-height: 800px) {
+  .demo .desktop {
+    font-size: clamp(11px, 0.94cqw, 12px);
+  }
+}
+@media (max-width: 760px) {
+  .desktop .desk-tools span {
+    background: #0a1935db;
+  }
+}
